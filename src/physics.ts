@@ -37,6 +37,9 @@ export class Physics {
       this.buildings.set(s.id, s.blocks.map((k) => box(k.hx, k.hy, k.hz, s.x + k.cx, k.cy, s.z + k.cz, GROUPS.building)));
     }
   }
+  addProp(x: number, y: number, z: number, h: [number, number, number], yaw: number): RAPIER.Collider {
+    return this.world.createCollider(RAPIER.ColliderDesc.cuboid(...h).setTranslation(x, y, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setCollisionGroups(GROUPS.prop).setFriction(0.5), this.fixed);
+  }
   removeBuilding(id: number): void {
     for (const c of this.buildings.get(id) ?? []) this.world.removeCollider(c, false);
     this.buildings.delete(id);

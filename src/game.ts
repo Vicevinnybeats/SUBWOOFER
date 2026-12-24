@@ -18,7 +18,8 @@ import type { Hud } from './ui/hud';
 import { City } from './world/city';
 import type { FacadeTextures } from './world/facadeTextures';
 import { createGround } from './world/ground';
-import { generateLayout, type BuildingSpec, type Layout } from './world/layout';
+import { Props } from './world/props';
+import { generateLayout, type BuildingSpec, type Layout, type PropKind } from './world/layout';
 
 export interface GameDeps { stage: Stage; hud: Hud; input: Input; tex: FacadeTextures; quality: Quality }
 interface Pending { id: number; t: number; chain: number; dx: number; dz: number }
@@ -30,6 +31,7 @@ export class Game {
   readonly physics: Physics;
   readonly truck: Truck;
   readonly destruction: Destruction;
+  readonly props: Props;
   readonly scoring: Scoring;
   readonly camera: ChaseCamera;
   readonly amp = new Amp();
@@ -55,7 +57,7 @@ export class Game {
   private readonly focusPoint = new THREE.Vector3(0, 0, -40);
 
   constructor(private readonly d: GameDeps, seed: number) {
-    this.layout = generateLayout({ seed, mode: 'slice' });
+    this.layout = generateLayout({ seed, mode: 'district' });
     this.city = new City(this.layout, d.tex);
     this.physics = new Physics(this.layout);
     this.truck = new Truck(this.physics.world, this.layout.spawn.x, this.layout.spawn.z);
@@ -68,10 +70,15 @@ export class Game {
       hitTruck: (dmg, crushed) => this.onTruckHit(dmg, crushed),
       nearMiss: () => this.onNearMiss(),
       impact: (x, y, z, s) => this.onImpact(x, y, z, s),
-      sweep: () => {},
+      sweep: (x, z, r, v, dx, dz) => this.props.sweep(x, z, r, v, dx, dz),
       layerBreak: (x, _y, z, first) => { this.sound(first ? 'crack' : 'thud', x, z, 0.75, 0.8 + Math.random() * 0.3); this.camera.shake(this.near(x, z) * 0.2); },
     });
-    this.root.add(this.city.group, createGround(this.layout, true), this.model.root, this.destruction.group);
+    this.props = new Props(this.layout, d.tex, d.stage.env, this.physics, this.destruction, {
+      broken: (kind, worth, x, z) => this.onProp(kind, worth, x, z),
+      hitBuilding: (id, e, dx, dz) => this.onBuildingHit(id, e, 1, dx, dz),
+      hitTruck: (dmg) => this.onTruckHit(dmg, dmg >= 100),
+    });
+    this.root.add(this.city.group, createGround(this.layout, true), this.model.root, this.destruction.group, this.props.group);
     d.stage.scene.add(this.root);
     this.truck.interpolate(1);
   }
@@ -114,6 +121,11 @@ export class Game {
     this.truck.health = Math.max(0, this.truck.health - (crushed ? 100 : dmg));
     this.camera.shake(0.5); this.audio?.play('crash', 0.9);
     this.d.stage.uDamage.value = 1;
+  }
+  private onProp(kind: PropKind, worth: number, x: number, z: number): void {
+    this.scoring.prop(this.runTime, worth);
+    const k = kind === 'car' || kind === 'van' ? 'glass' : kind === 'bridge' || kind === 'frame' ? 'crack' : kind === 'tree' ? 'thud' : 'metal';
+    if (Math.random() < 0.6 || worth > 4) this.sound(k, x, z, worth > 4 ? 0.9 : 0.4, 0.8 + Math.random() * 0.5);
   }
   private onNearMiss(): void {
     this.scoring.nearMiss();
@@ -180,6 +192,7 @@ export class Game {
     const fx = this.destruction.fx;
     fx.ring(this.time, p.x, p.z, s.radius, 0.95, perfect ? 1.9 : 1.2, 3.2); fx.ring(this.time, p.x, p.z, s.radius * 0.72, 1.25, 0.7, 1.4);
     for (let i = 0; i < 26 * (this.d.quality.dust / 460); i++) { const a = Math.random() * 6.28; this.destruction.dust.emit(this.time, p.x + Math.cos(a) * 3, 0.4, p.z + Math.sin(a) * 3, Math.cos(a) * 26, 1, Math.sin(a) * 26, 1.5, 6, 1.6, 0.4); }
+    this.props.shockwave(p.x, p.z, s.radius * 0.7, s.power);
     this.fell(b, b.x - p.x, b.z - p.z, s.power, 1);
     // The shockwave shakes everything else in reach.
     for (const o of this.destruction.standing.values()) {
@@ -194,7 +207,7 @@ export class Game {
   /** Brings a building down and books the points. */
   fell(b: BuildingSpec, dx: number, dz: number, power: number, chain: number): void {
     if (!this.destruction.standing.has(b.id)) return;
-    this.destruction.collapse(b, 'implode', dx, dz, power, chain, this.audio?.clock.beatLength ?? 0.4);
+    this.destruction.collapse(b, b.collapse, dx, dz, power, chain, this.audio?.clock.beatLength ?? 0.4);
     this.scoring.building(this.runTime, b.volume, chain);
     this.sound('rumble', b.x, b.z, 1.15, clamp(1.25 - b.height / 160, 0.65, 1.15)); this.sound('crack', b.x, b.z, 1);
     this.camera.shake(0.55 * this.near(b.x, b.z) + 0.1);
@@ -256,6 +269,8 @@ export class Game {
     this.audio?.updateBass(power, input.hz, this.target?.hz ?? 60, power * match * (tr?.energy ?? 0) * clamp(this.targetGain * 6));
     this.audio?.updateEngine(this.truck.speed, input.throttle, true);
     this.onBeat(heard, power);
+    this.props.shake(this.truck.position.x, this.truck.position.z, this.bassLevel * wave);
+    this.showFall(dt);
 
     // Scheduled chain collapses.
     for (let i = this.pending.length - 1; i >= 0; i--) {
@@ -271,6 +286,9 @@ export class Game {
     const alpha = this.physics.advance(simDt, (h) => {
       this.truck.beforeStep(input, h);
       this.destruction.step(h);
+      this.props.step(h);
+      const T = this.truck, keep = this.props.ram(T.position.x, T.position.z, T.forward.x, T.forward.z, T.speed, T.velocity.x, T.velocity.z);
+      if (keep < 1) { T.slow(keep); this.camera.shake(0.22); this.sound('crash', T.position.x, T.position.z, 0.5, 1.2); }
       this.physics.world.step();
       this.truck.afterStep();
       this.destruction.chunks.readBodies();
@@ -301,6 +319,17 @@ export class Game {
     this.focusPoint.set(t.position.x + t.forward.x * 34, 0, t.position.z + t.forward.z * 34 - 14);
     this.updateHud(dt, match, tr, wave, ph);
     this.draw();
+  }
+
+  /** A primed building that will topple shows where it is going to land. */
+  private fallPreview = 0;
+  private showFall(dt: number): void {
+    const b = this.target, on = b && b.collapse === 'topple' && this.resonators.get(b.id)!.energy > 0.7;
+    this.fallPreview = lerp(this.fallPreview, on ? 0.75 : 0, damp(on ? 5 : 12, dt));
+    if (!b) { this.destruction.fx.showFall(0, 0, 1, 0, 1, 1, 0); return; }
+    const p = this.truck.position, dx = b.x - p.x, dz = b.z - p.z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+    const reach = Math.abs(ux) * b.fx + Math.abs(uz) * b.fz, w = (Math.abs(ux) * b.fz + Math.abs(uz) * b.fx) * 2;
+    this.destruction.fx.showFall(b.x + ux * reach, b.z + uz * reach, ux, uz, w, b.height, this.fallPreview);
   }
 
   private updateBuildings(dt: number, power: number, hz: number, wave: number, heard: number): void {

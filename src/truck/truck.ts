@@ -148,6 +148,8 @@ export class Truck {
     this.speed = after;
   }
 
+  /** Loses speed by ploughing through something. */
+  slow(keep: number): void { const v = this.body.linvel(); this.body.setLinvel({ x: v.x * keep, y: v.y, z: v.z * keep }, true); }
   /** Bass kicks lift the suspension. */
   thump(a: number): void { this.heaveV += a; }
 

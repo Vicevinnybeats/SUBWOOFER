@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { generateLayout } from '../src/world/layout';
+import { PROP_DEFS } from '../src/world/propModels';
+import { AVENUE_HALF, generateLayout } from '../src/world/layout';
 import { planChunks } from '../src/destruction/plan';
 
 describe('district layout', () => {
@@ -17,6 +18,19 @@ describe('district layout', () => {
   it('never overlaps two buildings', () => {
     for (const p of a.buildings) for (const q of a.buildings) if (p.id < q.id) {
       expect(Math.abs(p.x - q.x) >= p.fx + q.fx - 0.01 || Math.abs(p.z - q.z) >= p.fz + q.fz - 0.01).toBe(true);
+    }
+  });
+});
+
+describe('street props', () => {
+  it('leave the avenue open and include every breakable', () => {
+    for (const seed of [1, 2407, 99]) {
+      const { props } = generateLayout({ seed });
+      const solid = props.filter((p) => PROP_DEFS[p.kind].solid);
+      expect(solid.every((p) => Math.abs(p.x) > AVENUE_HALF)).toBe(true);
+      const bridges = props.filter((p) => p.kind === 'bridge');
+      expect(bridges.every((p) => Math.abs(p.x - p.size / 2) > AVENUE_HALF)).toBe(true);
+      for (const k of ['billboard', 'light', 'tower', 'crane', 'scaffold', 'car', 'bridge']) expect(props.some((p) => p.kind === k)).toBe(true);
     }
   });
 });

@@ -326,7 +326,9 @@ export function generateLayout(opts: LayoutOptions): Layout {
   if (mode === 'district') {
     // Elevated road crossing the avenue between rows 2 and 3.
     const z = -(2 * PITCH + BLOCK + STREET / 2);
-    for (let x = -xMax - 26; x < xMax + 26; x += 17) props.push({ kind: 'bridge', x: x + 8.5, z, rotY: 0, color: 0xb9b0a2, size: 17 });
+    // One wide span clears the avenue, so no pier ever stands in it.
+    props.push({ kind: 'bridge', x: 0, z, rotY: 0, color: 0xb9b0a2, size: 26 });
+    for (let x = 13; x < xMax + 26; x += 17) for (const s of [-1, 1]) props.push({ kind: 'bridge', x: s * (x + 8.5), z, rotY: 0, color: 0xb9b0a2, size: 17 });
   }
 
   // Unbreakable skyline: keeps every view closed and hazy.
@@ -394,7 +396,10 @@ function streetProps(out: PropSpec[], r: Rng, cols: number, mode: string, zEnd: 
 function constructionSite(cx: number, cz: number, out: PropSpec[], r: Rng): void {
   out.push({ kind: 'crane', x: cx - 14, z: cz + 13, rotY: 0.5, color: 0xe9a13b, size: 1 });
   out.push({ kind: 'crane', x: cx + 15, z: cz - 14, rotY: 2.6, color: 0xd98a2c, size: 0.82 });
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) out.push({ kind: 'frame', x: cx + 1 + i * 8, z: cz + j * 8, rotY: 0, color: 0xa9a094, size: i === 0 && j === 0 ? 5 : r.int(2, 5) });
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    const floors = i === 0 && j === 0 ? 5 : r.int(2, 5);
+    for (let f = 0; f < floors; f++) out.push({ kind: 'frame', x: cx + 1 + i * 8, z: cz + j * 8, y: f * FLOOR, rotY: 0, color: 0xa9a094, size: 1 });
+  }
   for (let j = -1; j <= 1; j++) out.push({ kind: 'scaffold', x: cx - 9.5, z: cz + j * 8, rotY: Math.PI / 2, color: 0x8f8a80, size: 4 });
   for (let i = -2; i <= 2; i++) out.push({ kind: 'barrier', x: cx - BLOCK / 2 + 1.2, z: cz + i * 8, rotY: Math.PI / 2, color: 0xe08a2c, size: 1 });
 }

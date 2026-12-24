@@ -70,9 +70,11 @@ export class Destruction {
     for (const b of city.layout.buildings) this.standing.set(b.id, b);
   }
 
-  private get dustK(): number { return this.q.dust / 500; }
-  private get debrisK(): number { return this.q.debris / 2600; }
+  get dustK(): number { return this.q.dust / 500; }
+  get debrisK(): number { return this.q.debris / 2600; }
 
+  get truckPosition(): THREE.Vector3 { return this.truck.position; }
+  impact(x: number, y: number, z: number, s: number): void { this.ev.impact(x, y, z, s); }
   get collapsing(): number { return this.active.length; }
   /** Centre of the newest collapse, for the camera. */
   focus(): THREE.Vector3 | null {

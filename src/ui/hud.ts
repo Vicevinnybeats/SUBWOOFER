@@ -69,10 +69,14 @@ export class Hud {
     m.textContent = text;
     if (sub) { const s = document.createElement('small'); s.textContent = sub; m.append(s); }
     m.className = tone; void m.offsetWidth; m.classList.add('show');
+    this.busy = 0.95; this.root.classList.add('busy');
   }
   hint(text: string, seconds = 4): void {
     this.set('hint', text, (v) => { if (v) this.e.hint.textContent = v; this.e.hint.classList.toggle('show', !!v); });
     this.hintTimer = clamp(seconds, 0, 60);
   }
-  tick(dt: number): void { if (this.hintTimer > 0 && (this.hintTimer -= dt) <= 0) this.hint('', 0); }
+  private busy = 0;
+  tick(dt: number): void {
+    if (this.busy > 0 && (this.busy -= dt) <= 0) this.root.classList.remove('busy');
+    if (this.hintTimer > 0 && (this.hintTimer -= dt) <= 0) this.hint('', 0); }
 }
