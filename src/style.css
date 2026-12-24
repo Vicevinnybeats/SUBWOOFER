@@ -44,6 +44,7 @@ button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
 
 /* Gauge: the same bar for litres, pressure, height and engine warm-up. */
 #gauge { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start; gap: 10px; pointer-events: none; }
+#gauge.right { left: auto; right: 16px; align-items: flex-end; }
 #gauge div { width: 54px; height: min(38vh, 330px); border-radius: 14px; background: rgba(23, 24, 28, .86); border: 4px solid var(--ink); position: relative; overflow: hidden; }
 #gauge i { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--p) * 100%); background: var(--sign); border-top: 4px solid #fff; } #gauge.bad i { background: #ff5d57; }
 #gauge u { position: absolute; left: 0; right: 0; bottom: calc(var(--lo) * 100%); height: calc((var(--hi) - var(--lo)) * 100%); background: #2ee26b; z-index: 1; opacity: .8; }

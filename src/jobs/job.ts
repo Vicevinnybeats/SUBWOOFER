@@ -39,14 +39,16 @@ export abstract class Job {
   readonly hint: HintKind = 'hold'; readonly hintText: string = 'Hold'; readonly look: 'rail' | 'pad' | 'none' = 'none';
   /** Surroundings that would be in the way. */
   readonly hide: readonly Kind[] = []; radio = '';
+  /** -1 mirrors the whole job across the plane. Jobs are written as if x grows away from the hull; on the stand the plane's left (doors, bridge) is +x and its right (holds, catering, fuel) is -x. */
+  readonly flip: 1 | -1 = 1;
   protected t = 0; protected ended = false; private endT = 0; private slow = 1; private endWin = false; private title = ''; private note = ''; private sent = false; private started = false; private readonly eye: Rigged;
   constructor(protected readonly s: Stage, protected readonly lvl: number) { this.eye = new Rigged(s); }
 
   begin(): void {
     const { s } = this; s.game.park(); for (const b of s.game.bodies) if (this.hide.includes(b.t.kind)) b.g.visible = false;
-    s.scene.add(this.root); this.clock = new Clock(this.time); s.input.look = this.look; s.input.enabled = true; s.input.release(); this.place(s.plane.root, STAND.x, STAND.y, 0, STAND.a);
+    this.root.scale.x = this.flip; s.ui.gaugeSide(this.flip < 0); s.scene.add(this.root); this.clock = new Clock(this.time); s.input.look = this.look; s.input.enabled = true; s.input.release(); this.place(s.plane.root, STAND.x, STAND.y, 0, STAND.a);
     this.setup(); s.ui.playing(true); s.ui.say(this.task); s.ui.time(this.clock); s.ui.action(null); s.ui.gap(null); s.ui.gauge(null); s.ui.showHint(true, this.hint, this.hintText); if (this.radio) { s.ui.radio(this.radio); s.snd.play('radio'); }
-    this.eye.update(this.view(), 0, false, true);
+    this.eye.update(this.framed(), 0, false, true);
   }
   protected abstract setup(): void;
   protected abstract tick(dt: number): void;
@@ -62,7 +64,7 @@ export abstract class Job {
       if (!this.sent && this.endT > (this.endWin ? 1.5 : s.opt.motion ? 2.7 : 1.4)) { this.sent = true; s.ui.gauge(null); s.ui.gap(null); s.ui.action(null); s.done({ win: this.endWin, title: this.title, note: this.note, flight: this.lvl }, this.ledger); }
     } else if (this.started || this.runs) { if (this.clock.tick(dt)) this.late(); s.ui.time(this.clock); }
     const g = dt * this.slow, n = Math.max(1, Math.ceil(g / (1 / 60))); for (let i = 0; i < n; i++) this.tick(g / n);
-    const p = s.plane; p.beacon.visible = this.t % 1.1 < 0.16; s.bits.update(g); s.port.update(this.t, 1, false); this.eye.update(this.view(), dt, this.sent); s.snd.tick(this.hum, this.effort, this.creak, this.jet);
+    const p = s.plane; p.beacon.visible = this.t % 1.1 < 0.16; s.bits.update(g); s.port.update(this.t, 1, false); this.eye.update(this.framed(), dt, this.sent); s.snd.tick(this.hum, this.effort, this.creak, this.jet);
   }
   /** Things that move before the first touch keep the clock running too. */
   protected runs = false; protected hum = 0; protected effort = 0; protected creak = 0; protected jet = 0;
@@ -79,7 +81,10 @@ export abstract class Job {
   protected add<T extends THREE.Object3D>(o: T, x: number, y: number, h = 0, a = 0): T { this.place(o, x, y, h, a); this.root.add(o); return o; }
   private readonly pv = new THREE.Vector3();
   protected screen(p: V, h: number): [number, number] { to3(p, h, this.pv).project(this.s.cam); return [(this.pv.x * 0.5 + 0.5) * innerWidth, (0.5 - this.pv.y * 0.5) * innerHeight]; }
-  protected gap(d: number, a: V, b: V, h: number): void { if (this.ended || d > 6) { this.s.ui.gap(null); return; } const p = this.screen(a, h), q = this.screen(b, h); this.s.ui.gap(Math.max(0.01, d), p[0], p[1], q[0], q[1]); }
+  protected gap(d: number, a: V, b: V, h: number): void { if (this.ended || d > 6) { this.s.ui.gap(null); return; } const p = this.screen(this.world(a), h), q = this.screen(this.world(b), h); this.s.ui.gap(Math.max(0.01, d), p[0], p[1], q[0], q[1]); }
+  private framed(): View { const w = this.view(); return { ...w, at: this.world(w.at) }; }
+  private world(p: V): V { return { x: p.x * this.flip, y: p.y }; }
+  protected burst(...[at, h, n, colors, speed, size, o]: Parameters<Bits['burst']>): void { this.s.bits.burst(this.world(at), h, n, colors, speed, size, o?.dir ? { ...o, dir: this.world(o.dir) } : o); }
   protected near(d: number): string { return cm(Math.max(0.01, d)); }
   /** Where a tap lands on the ground. */
   protected ground(x: number, y: number): V { const c = this.s.cam, v = new THREE.Vector3((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(c).sub(c.position), k = -c.position.y / v.y; return { x: c.position.x + v.x * k, y: -(c.position.z + v.z * k) }; }

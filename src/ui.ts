@@ -23,6 +23,7 @@ export class Ui {
   pop(t: string, sub = '', cls = '', sec = 1.25): void { const p = this.pops; p.className = ''; p.innerHTML = ''; p.append(t); if (sub) { const s = document.createElement('small'); s.textContent = sub; p.append(s); } void p.offsetWidth; p.style.setProperty('--d', `${sec}s`); p.className = `go ${cls}`; }
   showHint(on: boolean, kind: HintKind = 'slide', text = 'Hold and slide'): void { this.hint.classList.toggle('off', !on); if (on) { this.hint.dataset.kind = kind; this.hint.querySelector('p')!.textContent = text; } }
   gauge(g: Gauge | null): void { const e = this.gaugeEl; e.hidden = !g; if (!g) return; const c = (n: number): string => clamp(n).toFixed(3); e.style.setProperty('--p', c(g.p)); e.style.setProperty('--lo', c(g.lo ?? 0)); e.style.setProperty('--hi', c(g.hi ?? 0)); e.classList.toggle('bad', !!g.bad); if (this.gaugeText.textContent !== g.text) this.gaugeText.textContent = g.text; }
+  gaugeSide(right: boolean): void { this.gaugeEl.classList.toggle('right', right); }
   menu(rows: Row[] | null, turnaround = 0): void {
     this.menuEl.hidden = !rows; $('#back').hidden = !!rows; this.pops.className = ''; if (!rows) return; this.playing(false); this.paper.hidden = true; this.showHint(false); this.gauge(null); this.gap(null); this.action(null);
     const pay = (n?: number): string => (n ? euro(n) : 'New'), cell = (r: Row): string => `<button class="row" data-id="${r.id}"><span><b>${r.name}</b><small>${r.blurb}</small></span><i class="${r.best ? '' : 'new'}">${pay(r.best)}</i></button>`;

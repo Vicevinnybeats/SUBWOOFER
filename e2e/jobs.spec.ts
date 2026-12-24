@@ -37,3 +37,11 @@ test('a turnaround adds the jobs up, and best pay is remembered', async ({ page 
   await expect(page.locator('#retry')).toHaveText('Next: Bags'); await expect(page.locator('#report')).toContainText('This turnaround'); await page.locator('#jobs').click(); await expect(page.locator('#menu [data-id=marshal] i')).toHaveText(`€${total.toLocaleString('en-US')}`);
   await page.reload(); await expect(page.locator('#menu [data-id=marshal] i')).toHaveText(`€${total.toLocaleString('en-US')}`);
 });
+test('everything is on the side it is on at a real airport', async ({ page }) => {
+  await open(page); const x = await page.evaluate(() => {
+    const T = (window as any).__game, A = T.app; T.stop(); const at = (id: string, part: string): number => { A.start(id); A.update(1 / 60); const o = A.job[part]; o.updateWorldMatrix(true, false); return o.matrixWorld.elements[12]; };
+    return { bridge: at('bridge', 'head'), toilet: at('toilet', 'body'), bags: at('bags', 'rig'), fuel: at('fuel', 'truck'), catering: at('catering', 'box'), firstEngine: at('engine', 'cone') };
+  });
+  // The plane faces the terminal, so its left is +x.
+  for (const k of ['bridge', 'toilet'] as const) expect(x[k], k).toBeGreaterThan(1.5); for (const k of ['bags', 'fuel', 'catering', 'firstEngine'] as const) expect(x[k], k).toBeLessThan(-1.5);
+});

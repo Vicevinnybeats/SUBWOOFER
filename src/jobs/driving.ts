@@ -46,7 +46,9 @@ export class Marshal extends Job {
 
 /** A long wobbly corridor full of people with opinions. */
 export class Bridge extends Job {
-  readonly bill = 'Bridge docked'; readonly time = J.bridge.time; readonly task = 'Bring the bridge to the door'; override readonly hint = 'stick'; override readonly hintText = 'Hold and steer'; override readonly look = 'pad'; override readonly hide: Kind[] = ['jet', 'bags'];
+  /** Written mirrored: the bridge comes to the left front door, world +x. */
+  override readonly flip = -1;
+  readonly bill = 'Bridge docked'; readonly time = J.bridge.time; readonly task = 'Bring the bridge to the door'; override readonly hint = 'stick'; override readonly hintText = 'Hold and steer'; override readonly look = 'pad'; override readonly hide: Kind[] = ['fuel', 'bags', 'catering', 'post'];
   override radio = 'Passengers: is this thing safe?';
   private p = v(-17, 7); private vel = v(0, 0); private readonly door = v(-2.45, 17.25); private readonly base = v(-21, -1); private tube!: THREE.Mesh; private inner!: THREE.Mesh; private head!: THREE.Mesh; private wheels!: THREE.Mesh; private cool = 0; private docked = 0; private sway = 0; private swayV = 0; private mark!: THREE.Mesh; private hit = 0;
   protected setup(): void {
@@ -58,9 +60,9 @@ export class Bridge extends Job {
     this.add(k().cyl(1.9, 1.9, 6, 0x34405a, [0, 3, 0]).mesh(toy), this.base.x, this.base.y + 1);
   }
   protected tick(dt: number): void {
-    const B = J.bridge, s = this.s, i = s.input, k = this.ended ? 0 : 1, ax = (i.jx * B.speed * k - this.vel.x) * B.lag, ay = (i.jy * B.speed * k - this.vel.y) * B.lag;
+    const B = J.bridge, s = this.s, i = s.input, k = this.ended ? 0 : 1, ax = (i.jx * this.flip * B.speed * k - this.vel.x) * B.lag, ay = (i.jy * B.speed * k - this.vel.y) * B.lag;
     this.vel.x += ax * dt; this.vel.y += ay * dt; const old = { ...this.p }; this.p.x += this.vel.x * dt; this.p.y += this.vel.y * dt; this.cool -= dt; this.hit -= dt;
-    this.p.y = clamp(this.p.y, 3, 32); this.p.x = clamp(this.p.x, -26, 2);
+    this.p.y = clamp(this.p.y, 3, 19.7); this.p.x = clamp(this.p.x, -26, 2);
     this.swayV += (-this.sway * 26 - this.swayV * 1.1 - ax * 0.24) * dt; this.sway += this.swayV * dt; const sp = Math.hypot(this.vel.x, this.vel.y);
     if (!this.ended) {
       this.hum = 0.15 + sp / 8; this.creak = Math.min(1, Math.abs(this.sway) * 6);
@@ -68,7 +70,7 @@ export class Bridge extends Job {
       const d = Math.hypot(this.p.x - this.door.x, this.p.y - this.door.y); this.gap(d, this.p, this.door, 3.3);
       if (this.p.x > -1.8 && this.p.y > 13.4 && this.p.y < 35) {
         const speed = Math.max(0, this.vel.x); this.p = old; this.vel.x *= -0.3;
-        if (speed > B.dent * 1.8) { s.snd.play('crash'); s.bits.burst(this.p, 3.4, 24, [0xffffff, 0xe0245e, 0x34405a], 4, 0.45, { up: 6 }); this.fail('The plane now has two front doors.', 'Boarding will be twice as fast.', 'One extra door', 64000); return; }
+        if (speed > B.dent * 1.8) { s.snd.play('crash'); this.burst(this.p, 3.4, 24, [0xffffff, 0xe0245e, 0x34405a], 4, 0.45, { up: 6 }); this.fail('The plane now has two front doors.', 'Boarding will be twice as fast.', 'One extra door', 64000); return; }
         if (speed > 0.8 && this.hit <= 0) { this.hit = 1.5; this.shake(0.4); s.snd.play('scrape'); this.fine('Dent by the door', 2400, 'BONK'); }
       }
       const ok = d < B.radius && sp < B.slow; this.docked = ok ? this.docked + dt : 0; (this.mark.material as THREE.MeshBasicMaterial).color.set(d < B.radius ? 0x2ee26b : 0xffd21f); s.ui.say(d < B.radius ? 'Hold it there' : d < 5 ? 'Gently now' : this.task);
@@ -122,13 +124,14 @@ interface Mover { g: THREE.Group; x: number; y: number; a: number; v: number; lo
 export class Suitcase extends Job {
   readonly bill = 'Suitcase delivered'; readonly time = J.suitcase.time; readonly task = 'Pick up the lost suitcase'; override readonly hint = 'stick'; override readonly hintText = 'Hold and drive'; override readonly look = 'pad'; override readonly hide: Kind[] = ['bags'];
   override radio = 'Passenger: that is my bag. On the ground. There.';
-  private p = v(9.2, 5); private a = NORTH; private sp = 0; private carry = false; private leg = 0; private slip = 0; private bump = 0; private drops = 0; private bag!: THREE.Mesh; private at = v(-9, 47); private arrow!: THREE.Mesh; private ring!: THREE.Mesh; private movers: Mover[] = []; private fly = 0;
-  private readonly goals = [v(40.5, 59.5), v(-22.5, 15.5)];
+  private p = v(-9.2, 5); private a = NORTH; private sp = 0; private carry = false; private leg = 0; private slip = 0; private bump = 0; private drops = 0; private bag!: THREE.Mesh; private at = v(-9, 47); private arrow!: THREE.Mesh; private ring!: THREE.Mesh; private movers: Mover[] = []; private fly = 0;
+  /** Baggage doors: the right side of each plane. */
+  private readonly goals = [v(40.5, 71.5), v(-32, 19)];
   protected setup(): void {
     const s = this.s, k = new Kit(); this.bag = this.add(k.box([1.5, 1.25, 0.75], 0.22, 0xff4d8d, [0, 0.62, 0]).box([1.54, 0.16, 0.79], 0.05, 0xffd21f, [0, 0.62, 0]).box([0.5, 0.2, 0.16], 0.06, 0x2a2d34, [0, 1.32, 0]).mesh(toy), this.at.x, this.at.y);
     const sh = new THREE.Shape([[2.2, 0], [0, 1.5], [0, 0.6], [-1.6, 0.6], [-1.6, -0.6], [0, -0.6], [0, -1.5]].map(([x, y]) => new THREE.Vector2(x, y))); this.arrow = this.add(new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), glow(0xffd21f)), 0, 0, 5); (this.arrow.material as THREE.MeshBasicMaterial).depthTest = false; this.arrow.renderOrder = 5;
     this.ring = this.add(new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2ee26b, transparent: true, opacity: 0.9, depthWrite: false })), 0, 0, 0.1); this.ring.scale.setScalar(J.suitcase.reach);
-    const m = (kind: string, x: number, y: number, a: number, vel: number, lo: number, hi: number): void => { const g = thingModel(kind); this.add(g, x, y, 0, a); this.movers.push({ g, x, y, a, v: vel, lo, hi, wait: 0 }); }; m('bags', -20, 56, 0, 5 + this.lvl * 0.6, -45, 45); m('fuel', 40, 73, Math.PI, 4.5 + this.lvl * 0.6, -45, 45); if (this.lvl) m('bags', 30, 48, Math.PI, 6, -30, 38);
+    const m = (kind: string, x: number, y: number, a: number, vel: number, lo: number, hi: number): void => { const g = thingModel(kind); this.add(g, x, y, 0, a); this.movers.push({ g, x, y, a, v: vel, lo, hi, wait: 0 }); }; m('bags', -20, 56, 0, 5 + this.lvl * 0.6, -45, 45); m('fuel', 40, 77.5, Math.PI, 4.5 + this.lvl * 0.6, -45, 45); if (this.lvl) m('bags', 30, 48, Math.PI, 6, -30, 38);
     s.game.tug.root.visible = true;
   }
   private solid(): Poly[] { const out: Poly[] = planeShapes(v(0, 26), SOUTH).filter(([k]) => k === 'body').map(([, p]) => p); for (const x of [-4.5, 4.5]) out.push(box(x, 23, 0.9, 1.8)); for (const b of this.s.game.bodies) if (b.g.visible || b.t.kind === 'terminal' || b.t.kind === 'pond') out.push(...(b.t.kind === 'jet' ? [b.t.shapes[0]!] : b.t.shapes)); for (const m of this.movers) out.push(...shapesOf(m.v > 5 ? 'bags' : 'fuel', m.x, m.y, m.a)); return out; }

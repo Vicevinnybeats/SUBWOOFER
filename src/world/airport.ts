@@ -102,7 +102,7 @@ export class Airport {
     for (let i = -20; i <= 20; i++) t.box([3.7, 2.9, 0.4], 0.2, 0x2f5f86, [i * 4.2, 3.6, -0.05]);
     for (let i = -7; i <= 7; i++) t.box([3, 1.0, 2.6], 0.3, 0xcfd4da, [i * 12 + 3, 7.2, 7]).cyl(0.7, 0.7, 0.2, 0x868e96, [i * 12 + 3, 7.75, 7]);
     this.root.add(t.mesh(toy));
-    this.bridge = new Kit().box([2.6, 2.7, 14], 0.4, 0xdfe3e8, [-8.2, 4.5, -6.6], [0, 0.12, 0]).box([3.6, 3.2, 3], 0.5, 0x34405a, [-9.1, 4.5, -13.8], [0, 0.12, 0]).cyl(0.35, 0.35, 3.2, 0x868e96, [-9, 1.6, -12.5]).wheel(0.5, 0.4, [-9.6, 0.5, -12.5]).wheel(0.5, 0.4, [-8.4, 0.5, -12.5]).mesh(toy); this.root.add(this.bridge);
+    this.bridge = new Kit().box([2.6, 2.7, 14], 0.4, 0xdfe3e8, [8.2, 4.5, -6.6], [0, -0.12, 0]).box([3.6, 3.2, 3], 0.5, 0x34405a, [9.1, 4.5, -13.8], [0, -0.12, 0]).cyl(0.35, 0.35, 3.2, 0x868e96, [9, 1.6, -12.5]).wheel(0.5, 0.4, [9.6, 0.5, -12.5]).wheel(0.5, 0.4, [8.4, 0.5, -12.5]).mesh(toy); this.root.add(this.bridge);
     // Loose apron clutter that nobody can hit: cones along the wall.
     const cones = new Kit(); for (const x of [-13, -11.4, 11.4, 13, 15.2]) cones.cyl(0.08, 0.36, 0.95, 0xff6a13, [x, 0.52, -3.2]).box([0.9, 0.1, 0.9], 0.04, 0xff6a13, [x, 0.06, -3.2]).cyl(0.2, 0.26, 0.2, 0xffffff, [x, 0.6, -3.2]); this.root.add(cones.mesh(toy));
     for (let x = -120; x <= 120; x += 12) for (const y of [55.4, 81]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), glow(0x3aa0ff)); b.position.set(x, 0.18, -y); this.root.add(b); this.blinkers.push(b); }

@@ -32,7 +32,7 @@ export const CONFIG = {
     toilet: { time: 36, swing: 2.1, port: 0.34, push: 2.1, drag: 1.7, half: 0.15, burst: 0.96, burstHold: 0.3, low: 0.1, fill: 0.115 },
     birds: { time: 45, speed: 5.4, ducks: 13, blast: 8.5, flee: 13, cooldown: 0.35, lane: 5.2, ahead: 6.5, wait: 1.3, strikes: 3 },
     engine: { time: 58, up: 1.1, down: 1.7, danger: 0.34, warm: 5.5, every: 2.5, strikes: 3 },
-    suitcase: { time: 44, max: 11, accel: 9, turn: 3.6, slip: 22, slipFor: 0.4, reach: 3, bump: 3 },
+    suitcase: { time: 54, max: 11, accel: 9, turn: 3.6, slip: 22, slipFor: 0.4, reach: 3, bump: 3 },
   },
   jobPay: { base: 900, perfect: 60, early: 20 },
   route: { pushOut: 52, radius: 14, targetX: 15 },

@@ -14,6 +14,7 @@
 - `e2e/bots.ts`: a robot per job. A new job needs one, to prove it can be won. `?job=fuel` opens a job directly.
 - `src/world/`: `kit` (modelling helper), `models`, `airport` (ground, light, ducks, flying bits)
 - `src/input.ts`, `src/ui.ts`, `src/audio.ts`, `src/main.ts` (start, quality, debug)
+- Sides, as at a real airport: the plane's left (+x on the stand) has the passenger door, jet bridge and toilet truck; its right (-x) has bags, catering and fuel. Bags, fuel, catering and bridge set `flip = -1` in `job.ts` to mirror themselves.
 - Ground plan: x right, y away from the terminal, metres. In 3D that is (x, height, -y). The plane's origin is its main wheels. The visual models must match the outlines in `logic/level.ts`.
 - `?test` exposes `window.__game` for the browser tests.
 
