@@ -21,6 +21,8 @@ export interface DetailSpec {
   loose: boolean;
   /** Self-lit amount (neon signs). */
   glow?: number;
+  /** 1-8: which vertical word a blade sign carries. */
+  word?: number;
 }
 export type CollapseType = 'implode' | 'topple' | 'floors';
 export interface BuildingSpec {
@@ -143,7 +145,7 @@ function pilasters(out: DetailSpec[], b: BlockSpec, step: number, w: number, dep
 const SIGN_COLORS = [0xff8a3c, 0xffc46b, 0x59d0c8, 0xff5a4a, 0xf3e6c8];
 function bladeSign(out: DetailSpec[], b: BlockSpec, r: Rng, y: number, h: number): void {
   const side = r.chance(0.5) ? 1 : -1, z = b.cz + r.range(-0.6, 0.6) * b.hz;
-  out.push({ kind: 'box', x: b.cx + side * (b.hx + 0.9), y, z, sx: 1.5, sy: h, sz: 0.35, rotY: 0, color: r.pick(SIGN_COLORS), loose: true, glow: 0.8 });
+  out.push({ kind: 'box', x: b.cx + side * (b.hx + 0.9), y, z, sx: 1.5, sy: h, sz: 0.35, rotY: 0, color: r.pick(SIGN_COLORS), loose: true, glow: 0.8, word: 1 + (Math.floor(Math.abs(b.cx * 3 + y * 7 + h * 11)) % 8) });
 }
 
 type Maker = (c: Ctx, floors: number) => Shape;

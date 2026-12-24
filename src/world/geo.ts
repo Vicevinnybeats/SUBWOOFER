@@ -9,6 +9,8 @@ const MODE: Record<Mode, number> = { fixed: 0, tint: 1, lit: 2 };
 /** Tiny modelling kit: adds coloured parts and merges them into one geometry. */
 export class Model {
   private parts: THREE.BufferGeometry[] = [];
+  /** Fewer bevel segments, for phones. */
+  static lite = false;
 
   add(g: THREE.BufferGeometry, color: number, mode: Mode = 'fixed', x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): this {
     let n = g.index ? g.toNonIndexed() : g;
@@ -25,7 +27,14 @@ export class Model {
     return this.add(new THREE.BoxGeometry(w, h, d), color, mode, x, y, z, rx, ry, rz);
   }
   rbox(w: number, h: number, d: number, r: number, x: number, y: number, z: number, color: number, mode: Mode = 'fixed', rx = 0, ry = 0, rz = 0): this {
-    return this.add(new RoundedBoxGeometry(w, h, d, 2, r), color, mode, x, y, z, rx, ry, rz);
+    return this.add(new RoundedBoxGeometry(w, h, d, Model.lite || r < 0.05 ? 1 : 2, r), color, mode, x, y, z, rx, ry, rz);
+  }
+  /** Upright without end caps, for railings: a third fewer triangles than a box. */
+  post(w: number, h: number, d: number, x: number, y: number, z: number, color: number): this {
+    const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), keep: number[] = [];
+    for (let i = 0; i < 36; i++) if (i < 12 || i >= 24) keep.push(i);
+    g.setIndex(keep);
+    return this.add(g, color, 'fixed', x, y, z);
   }
   cyl(r0: number, r1: number, h: number, seg: number, x: number, y: number, z: number, color: number, mode: Mode = 'fixed', rx = 0, ry = 0, rz = 0): this {
     return this.add(new THREE.CylinderGeometry(r0, r1, h, seg), color, mode, x, y, z, rx, ry, rz);

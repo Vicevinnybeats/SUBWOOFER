@@ -183,13 +183,15 @@ export function faceGeometry(w: number, h: number, x: number, y: number, z: numb
 }
 
 /** 2 x 4 atlas of evacuation signs and billboards, painted on a canvas. Original copy, no brands. */
-export function signAtlas(): THREE.CanvasTexture {
+let shared: THREE.CanvasTexture | null = null;
+export function signAtlas(): THREE.CanvasTexture { return (shared ??= paintSigns()); }
+function paintSigns(): THREE.CanvasTexture {
   const W = 1024, H = 1024, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d')!, cw = W / 2, ch = H / 4;
   const cell = (i: number, bg: string, draw: () => void): void => { g.save(); g.translate((i % 2) * cw, Math.floor(i / 2) * ch); g.beginPath(); g.rect(0, 0, cw, ch); g.clip(); g.fillStyle = bg; g.fillRect(0, 0, cw, ch); draw(); g.restore(); };
   const text = (s: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'center', weight = 900): void => { g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle'; g.font = `${weight} ${size}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`; g.fillText(s, x, y, cw - 40); };
   const arrow = (x: number, y: number, s: number, color: string): void => { g.strokeStyle = color; g.lineWidth = s * 0.28; g.lineCap = 'square'; g.beginPath(); g.moveTo(x, y + s); g.lineTo(x, y - s * 0.8); g.moveTo(x - s * 0.7, y - s * 0.1); g.lineTo(x, y - s * 0.85); g.lineTo(x + s * 0.7, y - s * 0.1); g.stroke(); };
-  cell(0, '#e2731a', () => { g.strokeStyle = '#20150c'; g.lineWidth = 9; g.strokeRect(13, 13, cw - 26, ch - 26); text('EVACUATION', cw / 2 - 40, 92, 72, '#20150c'); text('ROUTE', cw / 2 - 40, 170, 78, '#20150c'); arrow(cw - 72, ch / 2, 58, '#20150c'); });
+  cell(0, '#e2731a', () => { g.strokeStyle = '#20150c'; g.lineWidth = 9; g.strokeRect(13, 13, cw - 26, ch - 26); text('EVACUATION', cw / 2 - 34, 92, 56, '#20150c'); text('ROUTE', cw / 2 - 40, 170, 78, '#20150c'); arrow(cw - 72, ch / 2, 58, '#20150c'); });
   cell(1, '#ddd5c6', () => { g.fillStyle = '#d5541d'; for (let x = -ch; x < cw + ch; x += 118) { g.beginPath(); g.moveTo(x, ch); g.lineTo(x + 59, ch); g.lineTo(x + 59 + ch, 0); g.lineTo(x + ch, 0); g.fill(); } });
   cell(2, '#0f2f3a', () => { g.fillStyle = '#ffb347'; g.beginPath(); g.arc(cw - 40, ch - 10, 128, 0, 7); g.fill(); text('CITY CLOSED', 28, 84, 78, '#fff1da', 'left'); text('FOR SOUND CHECK', 28, 168, 50, '#ffb347', 'left'); });
   cell(3, '#c9401f', () => { for (let i = 5; i > 0; i--) { g.strokeStyle = '#ffd9a6'; g.lineWidth = 7; g.beginPath(); g.arc(94, ch / 2, i * 24, 0, 7); g.stroke(); } text('STAND BACK', 228, 92, 58, '#fff1da', 'left'); text('LOW END AHEAD', 228, 158, 40, '#ffd9a6', 'left'); });

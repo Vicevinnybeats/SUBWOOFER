@@ -24,7 +24,8 @@ URL switches: `?debug=1` overlay (fps, draw calls, bodies, renderer), `?q=low|me
 
 ## Structure
 - `src/config.ts` tuning, `src/main.ts` boot and screens, `src/game.ts` one run
-- `src/logic/` pure, unit-tested rules: resonance, beat, scoring, quality
+- `src/logic/` pure, unit-tested rules: resonance, beat, tempo, scoring, run (timer, goal, landmark), quality
+- `src/core/` maths, storage (localStorage in try/catch), settings; `e2e/` Playwright tests
 - `src/render/` stage, atmosphere (sun, sky, fog), post, chase camera
 - `src/world/` seeded layout (pure data), facades, city, ground, props
 - `src/destruction/` chunk plan and pool, collapse logic, GPU particles
@@ -36,3 +37,6 @@ URL switches: `?debug=1` overlay (fps, draw calls, bodies, renderer), `?q=low|me
 - Buildings and their chunks share one material (`massMaterial.ts`): every instance knows its place in the original block, so chunks continue the facade they were cut from.
 - `positionNode` runs after instancing: `positionLocal` is already in world space there.
 - Particle rings upload only new ranges. Call `destruction.flush()` right before a draw, never without one.
+- Generated textures are painted once and shared by every city; `Game.dispose()` frees the rest. Check `renderer.info.memory` stays flat across restarts.
+- Low and Medium use lighter models (`Model.lite`) and skip shadows of small fixtures. `ResolutionGovernor` lowers render scale first; if that is not enough, the next visit starts one preset lower (`device` in storage).
+- The landmark ignores shockwaves and debris; only `RunState.hitLandmark` fells it.

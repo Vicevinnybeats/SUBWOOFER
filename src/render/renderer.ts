@@ -19,9 +19,12 @@ export class Stage {
   private pipeline!: THREE.RenderPipeline;
   private scenePass: N;
   private frame = 0;
+  /** Frames between shadow updates; raised when the device cannot keep up. */
+  shadowEvery = 1;
   env: THREE.Texture | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement, readonly q: Quality, forceWebGL: boolean) {
+    this.shadowEvery = q.shadowEvery;
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: q.antialias, powerPreference: 'high-performance', forceWebGL });
   }
 
@@ -124,8 +127,8 @@ export class Stage {
   render(focus: THREE.Vector3): void {
     this.frame++;
     const sh = this.sun.shadow;
-    sh.autoUpdate = this.q.shadowEvery === 1;
-    if (this.frame % this.q.shadowEvery === 0) { this.placeSun(focus); sh.needsUpdate = true; }
+    sh.autoUpdate = this.shadowEvery === 1;
+    if (this.frame % this.shadowEvery === 0) { this.placeSun(focus); sh.needsUpdate = true; }
     const v = this.v.copy(this.camera.position).addScaledVector(SUN_DIR, 1000).project(this.camera);
     const front = this.camera.getWorldDirection(this.up).dot(SUN_DIR);
     this.uSunUv.value.set(v.x * 0.5 + 0.5, 0.5 - v.y * 0.5);

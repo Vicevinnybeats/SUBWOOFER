@@ -69,6 +69,8 @@ test('touch targets are big enough and nothing scrolls', async ({ page }, info) 
     expect(r.x + r.width, id).toBeLessThanOrEqual(844); expect(r.y + r.height, id).toBeLessThanOrEqual(390);
   }
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // Play goes full screen on phones; a full-screen window cannot be resized.
+  await page.evaluate(() => (document.fullscreenElement ? document.exitFullscreen() : undefined));
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('#rotate')).toBeVisible();
   expect(bad).toEqual([]);

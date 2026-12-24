@@ -3,7 +3,7 @@ import './ui/style.css';
 import { AudioEngine, preloadAudio } from './audio/engine';
 import { Game } from './game';
 import { Input } from './input/input';
-import { QUALITY, ResolutionGovernor, pickQuality, type QualityName } from './logic/quality';
+import { QUALITY, ResolutionGovernor, lower, pickQuality, type QualityName } from './logic/quality';
 import { Stage } from './render/renderer';
 import { loadSettings, saveSettings } from './core/settings';
 import { openSettings, type SettingsHost } from './ui/settings';
@@ -11,6 +11,7 @@ import { Hud } from './ui/hud';
 import { clearScreen, endScreen, pauseScreen, titleScreen } from './ui/screens';
 import { NO_BEST, load, save, type Best } from './core/storage';
 import type { Outcome } from './logic/run';
+import { Model } from './world/geo';
 import { createFacadeTextures } from './world/facadeTextures';
 
 const params = new URLSearchParams(location.search);
@@ -26,7 +27,11 @@ async function main(): Promise<void> {
   const auto = pickQuality({ touch, cores: nav.hardwareConcurrency || 4, memoryGb: nav.deviceMemory ?? 4, shortSide: Math.min(screen.width, screen.height) });
   const settings = loadSettings();
   const wanted = params.get('q') ?? settings.quality;
-  const quality = QUALITY[(wanted && wanted in QUALITY ? wanted : auto) as QualityName];
+  // A device that struggled last time starts one step lower.
+  const learned = load<{ quality?: QualityName }>('device', {}).quality;
+  const picked = learned && learned in QUALITY ? learned : auto;
+  const quality = QUALITY[(wanted && wanted in QUALITY ? wanted : picked) as QualityName];
+  Model.lite = quality.name !== 'high';
 
   const audioAssets = preloadAudio();
   audioAssets.catch(() => { /* reported on Play */ });
@@ -80,7 +85,15 @@ async function main(): Promise<void> {
     if (play) { const a = await getAudio(); musicDirty = false; game.start(a); } else showTitle();
   };
 
+  /** Phones: hide the browser bars, keep the screen on and landscape. All optional, all may be refused. */
+  const immerse = async (): Promise<void> => {
+    if (!touch) return;
+    try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch { /* iPhone browsers */ }
+    try { await (screen.orientation as unknown as { lock?(o: string): Promise<void> }).lock?.('landscape'); } catch { /* not allowed */ }
+    try { await (navigator as unknown as { wakeLock?: { request(t: string): Promise<unknown> } }).wakeLock?.request('screen'); } catch { /* unsupported */ }
+  };
   const play = async (): Promise<void> => {
+    void immerse();
     const a = await getAudio();
     musicDirty = false; clearScreen(); game.start(a);
   };
@@ -110,12 +123,17 @@ async function main(): Promise<void> {
   const gov = new ResolutionGovernor(touch ? 1000 / 34 : 1000 / 58);
   const dbg = document.querySelector<HTMLElement>('#debug')!;
   dbg.hidden = !debug;
+  let relieved = false;
   let last = performance.now(), fps = 0, dbgT = 0;
   stage.renderer.setAnimationLoop(() => {
     const now = performance.now(), ms = now - last; last = now;
     game.update(ms / 1000);
     fps = fps ? fps + (1000 / Math.max(1, ms) - fps) * 0.08 : 1000 / Math.max(1, ms);
-    if (!params.has('fixedres') && gov.sample(ms, ms / 1000)) stage.setRenderScale(gov.scale);
+    if (!params.has('fixedres') && !game.paused && gov.sample(ms, ms / 1000)) stage.setRenderScale(gov.scale);
+    if (gov.overloaded && !relieved) {
+      relieved = true; stage.shadowEvery = Math.max(3, stage.shadowEvery);
+      if (!wanted || !(wanted in QUALITY)) save('device', { quality: lower(quality.name) });
+    }
     if (debug && (dbgT += ms) > 250) {
       dbgT = 0;
       const i = stage.renderer.info.render;

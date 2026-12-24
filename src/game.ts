@@ -65,7 +65,7 @@ export class Game {
 
   constructor(private readonly d: GameDeps, seed: number) {
     this.layout = generateLayout({ seed, mode: 'district' });
-    this.city = new City(this.layout, d.tex);
+    this.city = new City(this.layout, d.tex, d.quality.detailShadows);
     this.physics = new Physics(this.layout);
     this.truck = new Truck(this.physics.world, this.layout.spawn.x, this.layout.spawn.z);
     this.model = new TruckModel(d.stage.env, null);
@@ -93,7 +93,7 @@ export class Game {
 
   dispose(): void {
     this.d.stage.scene.remove(this.root);
-    this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); for (const k of [m.material].flat()) k.dispose(); } });
+    this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { (m as THREE.InstancedMesh).isInstancedMesh && (m as THREE.InstancedMesh).dispose(); m.geometry.dispose(); for (const k of [m.material].flat()) k.dispose(); } });
     this.physics.dispose();
   }
 

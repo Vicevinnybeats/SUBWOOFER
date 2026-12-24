@@ -32,7 +32,7 @@ export class MassAttributes {
 }
 const seedOf = (b: BuildingSpec): number => { const v = Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453; return Math.floor((v - Math.floor(v)) * 97) / 97; };
 
-function detailGeometry(kind: DetailKind): THREE.BufferGeometry {
+function detailGeometry(kind: DetailKind, lite: boolean): THREE.BufferGeometry {
   const m = new Model(), W = 0xffffff, D = 0x3a3a3b;
   switch (kind) {
     case 'box': return m.box(1, 1, 1, 0, 0, 0, W, 'tint').build();
@@ -41,8 +41,9 @@ function detailGeometry(kind: DetailKind): THREE.BufferGeometry {
         .cyl(0.3, 0.3, 0.06, 10, 0, 0, 0.5, D, 'fixed', Math.PI / 2).box(0.9, 0.05, 0.02, 0, 0.3, 0.51, D).box(0.9, 0.05, 0.02, 0, -0.3, 0.51, D).build();
     case 'balcony': {
       m.box(1, 0.16, 1, 0, 0.02, 0.5, W, 'tint').box(1, 0.06, 0.05, 0, 1, 0.97, D).box(0.02, 0.06, 1, -0.49, 1, 0.5, D).box(0.02, 0.06, 1, 0.49, 1, 0.5, D);
-      for (let i = 0; i <= 10; i++) m.box(0.012, 0.95, 0.03, -0.49 + i * 0.098, 0.5, 0.97, D);
-      for (const s of [-0.49, 0.49]) for (let i = 1; i < 4; i++) m.box(0.012, 0.95, 0.03, s, 0.5, i * 0.25, D);
+      const n = lite ? 7 : 10, side = lite ? 2 : 4;
+      for (let i = 0; i <= n; i++) m.post(0.012, 0.95, 0.03, -0.49 + (i * 0.98) / n, 0.5, 0.97, D);
+      for (const s of [-0.49, 0.49]) for (let i = 1; i < side; i++) m.post(0.012, 0.95, 0.03, s, 0.5, i / side, D);
       return m.build();
     }
     case 'tank':
@@ -69,7 +70,7 @@ export class City {
   readonly group = new THREE.Group();
   readonly state = new BuildingState();
   readonly byId: BuildingSpec[] = [];
-  constructor(readonly layout: Layout, readonly tex: FacadeTextures) {
+  constructor(readonly layout: Layout, readonly tex: FacadeTextures, private readonly fine = true) {
     const all = [...layout.buildings, ...layout.skyline];
     for (const b of layout.buildings) {
       this.byId[b.id] = b;
@@ -104,7 +105,7 @@ export class City {
     }
     const mat = createDetailMaterial(this.tex, this.state);
     for (const [kind, list] of groups) {
-      const geo = detailGeometry(kind);
+      const geo = detailGeometry(kind, !this.fine);
       const off = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 4), 4);
       const col = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 4), 4);
       geo.setAttribute('aOff', off); geo.setAttribute('aCol', col);
@@ -112,11 +113,13 @@ export class City {
       list.forEach(([b, d], i) => {
         M.compose(P.set(b.x + d.x, d.y, b.z + d.z), Q.setFromAxisAngle(UP, d.rotY), S.set(d.sx, d.sy, d.sz));
         mesh.setMatrixAt(i, M);
-        off.setXYZW(i, d.loose ? 1 : 0, 0, 0, b.id);
+        off.setXYZW(i, d.loose ? 1 : 0, d.word ?? 0, 0, b.id);
         C.setHex(d.color);
         col.setXYZW(i, C.r, C.g, C.b, d.glow ?? 0);
       });
       this.finish(mesh, `detail:${kind}`);
+      // Small fixtures are only worth a shadow pass on fast machines.
+      mesh.castShadow = this.fine || kind === 'box' || kind === 'tank';
     }
   }
   private finish(mesh: THREE.InstancedMesh, name: string): void {

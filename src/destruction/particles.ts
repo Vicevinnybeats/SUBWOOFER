@@ -97,7 +97,11 @@ export class Debris {
   flush(): void { this.ring.flush(); }
 }
 
+let shared: THREE.DataTexture | null = null;
 function smokeTexture(size: number): THREE.DataTexture {
+  return (shared ??= paintSmoke(size));
+}
+function paintSmoke(size: number): THREE.DataTexture {
   const n = tileNoise(size, 4, 5, 77), d = new Uint8Array(size * size * 4);
   const dens = (x: number, y: number): number => {
     const u = (x / size) * 2 - 1, v = (y / size) * 2 - 1, r = Math.hypot(u, v);

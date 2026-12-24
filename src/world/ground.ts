@@ -7,7 +7,12 @@ import { hazeColor, skyColor, SUN_DIR, uTime } from '../render/atmosphere';
 const { texture, positionWorld, vec2, vec3, vec4, mix, smoothstep, step, fract, abs, normalize, cameraViewMatrix, Fn, float, normalWorld, attribute, varying, cameraPosition, reflect } = T;
 
 /** r = fine grain, g = patches, b = cracks, a = height. */
+let shared: THREE.DataTexture | null = null;
+/** Painted once and kept: every new city uses the same one. */
 function streetTexture(size: number): THREE.DataTexture {
+  return (shared ??= paintStreet(size));
+}
+function paintStreet(size: number): THREE.DataTexture {
   const fine = tileNoise(size, 64, 2, 3), patch = tileNoise(size, 4, 5, 9), warp = tileNoise(size, 6, 4, 21), warp2 = tileNoise(size, 9, 4, 33);
   const d = new Uint8Array(size * size * 4);
   for (let i = 0; i < size * size; i++) {
