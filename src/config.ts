@@ -1,91 +1,28 @@
-/** Every gameplay tuning value lives here. Distances in metres, time in seconds. */
+/** Every number that decides how the game feels. Metres, seconds, radians unless noted. */
+const deg = Math.PI / 180;
 export const CONFIG = {
-  bass: {
-    minHz: 35,
-    maxHz: 90,
-    /** Tuning match is exactly 1 inside this error... */
-    fullMatchHz: 2,
-    /** ...and practically 0 beyond this one. */
-    zeroMatchHz: 12,
-    /** Energy per second at perfect tuning, point-blank, for a building of "mass 1". */
-    gainPerSecond: 0.3,
-    /** Energy lost per second while no useful bass reaches the building. */
-    decayPerSecond: 0.05,
-    /** Grace period before decay begins. */
-    decayDelay: 0.8,
-    fullRange: 14,
-    maxRange: 46,
-    /** Heat per second while bass is held, and cooling per second when not. */
-    heatPerSecond: 0.105,
-    coolPerSecond: 0.2,
-    overheatSeconds: 4,
-    tuneHzPerSecond: 22,
-    wheelStepHz: 1,
+  plane: {
+    /** Main wheels to nose wheel. Shorter swings faster. */
+    wheelbase: 10,
+    maxPush: 5.2, maxPull: 2.4,
+    /** Planes are heavy: slow to start, slow to stop. */
+    accel: 1.7, brake: 2.6, coast: 1.5,
   },
-  stages: { rattle: 0.25, glass: 0.5, detach: 0.75, ready: 1 },
-  drop: {
-    perfectMs: 60,
-    goodMs: 120,
-    missEnergyLoss: 0.3,
-    heatCost: 0.12,
-    /** Radius and strength of the shockwave by judgement. */
-    perfect: { radius: 62, power: 1.45, energy: 0.42 },
-    good: { radius: 40, power: 1, energy: 0.22 },
-    cooldown: 0.35,
+  tug: {
+    barLength: 4.6, maxAngle: 62 * deg,
+    /** How eagerly the tug follows the thumb, and how fast it can scoot round the nose. */
+    follow: 3.4, swingRate: 1.25, swingStill: 0.35,
+    /** Past this angle the tug wants to keep going: the jackknife you have to catch. */
+    jackAngle: 34 * deg, jackPull: 0.16,
   },
-  beat: { bpm: 150, beatsPerBar: 4, phraseBars: 16 },
-  scoring: {
-    pointsPerTon: 1,
-    prop: 60,
-    perfectBonus: 1500,
-    goodBonus: 400,
-    chainBonus: 800,
-    nearMiss: 350,
-    landmarkBonus: 12000,
-    comboWindow: 6,
-    comboStep: 0.5,
-    maxCombo: 8,
-    /** Building volume (m^3) to points. */
-    pointsPerCubicMetre: 0.22,
-  },
-  run: {
-    seconds: 240,
-    /** Share of the whole district's volume that wins the run. */
-    targetShare: 0.4,
-    /** Progress toward the target at which the landmark wakes up. */
-    landmarkWake: 0.6,
-    landmarkPerfects: 3,
-    landmarkHz: 36,
-  },
-  truck: {
-    mass: 9000,
-    maxSpeed: 31,
-    reverseSpeed: 9,
-    accel: 12.5,
-    brake: 22,
-    coast: 2.2,
-    grip: 7.5,
-    driftGrip: 1.7,
-    steerRate: 1.85,
-    driftSteer: 1.4,
-    minTurnRadius: 7,
-    maxHealth: 100,
-    /** Chunk kinetic damage: (mass in tonnes)*(speed) * scale. */
-    debrisDamage: 0.16,
-    /** A chunk at least this heavy (t) and this fast (m/s) landing on the truck ends the run. */
-    crushMass: 14,
-    crushSpeed: 7,
-    nearMissRadius: 7,
-  },
-  chain: {
-    /** Energy a neighbour gains per tonne*m/s of falling mass that hits it. */
-    energyPerImpulse: 0.0011,
-    maxPerHit: 0.34,
-    /** Buildings that reach 100% from impacts fall by themselves after this delay. */
-    autoCollapseDelay: 0.55,
-  },
-  physics: { step: 1 / 60, maxSubSteps: 4, gravity: 13.5 },
-  music: { volume: 0.8 },
+  bar: { angle: 60 * deg, power: 2.6, base: 0.5, bySpeed: 0.62, rise: 5, fall: 3, warn: 0.62, snapHold: 0.35 },
+  runaway: { slope: 1.0, maxSpeed: 7, minWarning: 3.0, castor: 2.4, chockPeriod: 1.05, chockWindow: 0.17, chockBrake: 5.5, chockCooldown: 0.4, refit: 1.6 },
+  hit: { scrape: 0.75, showClearance: 3, nearMiss: 1.0, tight: 0.35, forget: 2.2 },
+  goal: { radius: 2.6, angle: 12 * deg, speed: 0.35 },
+  clock: { departure: 50, latePerSecond: 90 },
+  pay: { base: 1200, early: 25, nearMiss: 250, tight: 600, bar: 1450, chock: 35, scrape: 3800 },
+  input: { deadzone: 8, steerPx: 95, throttlePx: 80, idlePush: 0.62 },
+  crash: { slowmo: 0.13, slowFor: 1.5, settle: 1.7 },
+  route: { pushOut: 52, radius: 14, targetX: 15 },
+  quality: { low: { dpr: 1.25, shadow: 1024 }, medium: { dpr: 1.75, shadow: 2048 }, high: { dpr: 2, shadow: 4096 } },
 } as const;
-
-export const COLORS = { cream: '#fff7e8', amber: '#ffc46b', navy: '#0a0d12' } as const;

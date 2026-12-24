@@ -1,1 +1,1 @@
-{ "name": "SUBWOOFER", "short_name": "SUBWOOFER", "display": "fullscreen", "orientation": "landscape", "background_color": "#0a0d12", "theme_color": "#0a0d12", "start_url": "./", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+{ "name": "Don't Drop the Plane!", "short_name": "Don't Drop It", "start_url": "./", "display": "standalone", "orientation": "portrait", "background_color": "#ffd21f", "theme_color": "#ffd21f", "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
