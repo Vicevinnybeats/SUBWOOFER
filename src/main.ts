@@ -5,6 +5,8 @@ import { Game } from './game';
 import { Input } from './input/input';
 import { QUALITY, ResolutionGovernor, pickQuality, type QualityName } from './logic/quality';
 import { Stage } from './render/renderer';
+import { loadSettings, saveSettings } from './core/settings';
+import { openSettings, type SettingsHost } from './ui/settings';
 import { Hud } from './ui/hud';
 import { clearScreen, endScreen, pauseScreen, titleScreen } from './ui/screens';
 import { NO_BEST, load, save, type Best } from './core/storage';
@@ -22,7 +24,8 @@ async function main(): Promise<void> {
   addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') document.body.classList.add('touch'); }, { passive: true });
   const nav = navigator as Navigator & { deviceMemory?: number };
   const auto = pickQuality({ touch, cores: nav.hardwareConcurrency || 4, memoryGb: nav.deviceMemory ?? 4, shortSide: Math.min(screen.width, screen.height) });
-  const wanted = params.get('q');
+  const settings = loadSettings();
+  const wanted = params.get('q') ?? settings.quality;
   const quality = QUALITY[(wanted && wanted in QUALITY ? wanted : auto) as QualityName];
 
   const audioAssets = preloadAudio();
@@ -35,7 +38,8 @@ async function main(): Promise<void> {
   const tex = await createFacadeTextures(quality.facadeSize, quality.anisotropy, frame);
   const hud = new Hud(), input = new Input(document.body);
   let seed = Number(params.get('seed')) || 2407;
-  const build = (): Game => { const g = new Game({ stage, hud, input, tex, quality }, seed); g.onOver = finished; return g; };
+  const build = (): Game => { const g = new Game({ stage, hud, input, tex, quality }, seed); g.onOver = finished; applyTo(g); return g; };
+  const applyTo = (g: Game): void => { g.camera.reduced = settings.reduced; g.vibrate = settings.vibrate; };
   let audio: AudioEngine | null = null;
   let best = load<Best>('best', NO_BEST);
 
@@ -48,6 +52,21 @@ async function main(): Promise<void> {
     });
   };
   let game = build();
+  const applySettings = (): void => {
+    saveSettings(settings); applyTo(game);
+    document.body.classList.toggle('reduced', settings.reduced);
+    audio?.setVolumes(settings.music / 0.8, settings.sfx / 0.9); if (audio) audio.userDelay = settings.delayMs / 1000;
+  };
+  const getAudio = async (): Promise<AudioEngine> => {
+    if (!audio) { audio = new AudioEngine(); audio.onInterrupted = () => pause(); }
+    const a = audio;
+    await Promise.all([a.resume(), a.load(audioAssets)]);
+    applySettings();
+    return a;
+  };
+  /** The beat screens borrow the music player; a paused run restarts its music afterwards. */
+  let musicDirty = false;
+  const host: SettingsHost = { settings, apply: applySettings, audio: getAudio, trackChanged: () => { musicDirty = true; }, reload: () => location.reload() };
 
   /** Throws the old city away and builds the next one behind the loading screen. */
   const rebuild = async (play: boolean): Promise<void> => {
@@ -58,31 +77,32 @@ async function main(): Promise<void> {
     game.dispose(); game = build(); game.update(0.016);
     await frame();
     boot.classList.add('gone');
-    if (play && audio) game.start(audio); else showTitle();
+    if (play) { const a = await getAudio(); musicDirty = false; game.start(a); } else showTitle();
   };
 
   const play = async (): Promise<void> => {
-    audio ??= new AudioEngine();
-    const a = audio;
-    await Promise.all([a.resume(), a.load(audioAssets)]);
-    clearScreen(); game.start(a);
+    const a = await getAudio();
+    musicDirty = false; clearScreen(); game.start(a);
   };
-  const showTitle = (): void => titleScreen(best, { play: () => void play(), settings: () => {} });
+  const showTitle = (): void => titleScreen(best, { play: () => void play(), settings: () => openSettings(host, showTitle) });
 
   const pause = (): void => {
     if (game.mode !== 'run' || game.paused) return;
     game.paused = true; input.enabled = false; input.releaseAll(); void audio?.suspend();
-    pauseScreen({ resume, restart: () => void rebuild(true), settings: () => {}, quit: () => void rebuild(false) });
+    showPause();
   };
+  const showPause = (): void => pauseScreen({ resume, restart: () => void rebuild(true), settings: () => openSettings(host, () => { void audio?.suspend(); showPause(); }), quit: () => void rebuild(false) });
   const resume = (): void => {
     if (!game.paused) return;
-    void audio?.resume(); clearScreen(); game.paused = false; input.enabled = true;
+    void getAudio().then((a) => { if (musicDirty) { musicDirty = false; a.startMusic(); } });
+    clearScreen(); game.paused = false; input.enabled = true;
   };
   input.onDrop = (t) => game.drop(t);
-  input.onPause = () => (game.paused ? resume() : pause());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  input.onPause = () => { if (!game.paused) pause(); else if (document.querySelector('#resume')) resume(); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); void audio?.suspend(); } else if (game.mode !== 'run' || document.querySelector('.sheet')) void audio?.resume(); });
 
   addEventListener('resize', () => stage.resize());
+  applySettings();
   showTitle();
   game.update(0.016);
   boot.classList.add('gone');

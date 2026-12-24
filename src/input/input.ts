@@ -28,7 +28,7 @@ export class Input {
     addEventListener('wheel', (e) => { if (this.enabled) { this.tune(this.hz - Math.sign(e.deltaY) * CONFIG.bass.wheelStepHz); e.preventDefault(); } }, { passive: false });
     // No pinch zoom, double-tap zoom, long-press menu or rubber-band scroll while playing.
     for (const t of ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu', 'selectstart']) document.addEventListener(t, (e) => { if (!(e.target as Partial<HTMLElement>).closest?.('input')) e.preventDefault(); }, { passive: false });
-    document.addEventListener('touchmove', (e) => { if (!(e.target as Partial<HTMLElement>).closest?.('.scroll')) e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchmove', (e) => { if (!(e.target as Partial<HTMLElement>).closest?.('.scroll, input')) e.preventDefault(); }, { passive: false });
 
     this.hold('gas'); this.hold('brake'); this.hold('bass');
     const drop = this.el('drop');

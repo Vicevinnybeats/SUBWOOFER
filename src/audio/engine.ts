@@ -2,6 +2,7 @@ import { CONFIG } from '../config';
 import { clamp } from '../core/math';
 import { BeatClock } from '../logic/beat';
 import { renderRiddim, type Stems } from './riddim';
+import { loopRange } from '../logic/tempo';
 import { synthSfx, type SfxName } from './sfx';
 
 export interface UserTrack { name: string; buffer: AudioBuffer; bpm: number; offset: number }
@@ -34,6 +35,9 @@ export class AudioEngine {
   private engine: { a: OscillatorNode; b: OscillatorNode; g: GainNode; lp: BiquadFilterNode } | null = null;
   private wind: AudioBufferSourceNode | null = null;
   playing = false;
+  /** The system took the audio away (phone call, headphones pulled, other app). */
+  onInterrupted: () => void = () => {};
+  private wantRunning = false;
 
   constructor() {
     // Ask iOS to treat this as media, so the mute switch does not silence the game.
@@ -41,6 +45,7 @@ export class AudioEngine {
     if (nav.audioSession) try { nav.audioSession.type = 'playback'; } catch { /* not supported */ }
     this.ctx = new AudioContext({ latencyHint: 'interactive' });
     const c = this.ctx;
+    c.onstatechange = () => { if (this.wantRunning && c.state !== 'running') this.onInterrupted(); };
     // Everything -> limiter -> soft clip. The clip curve ends at 0.97, so output can never exceed full scale.
     const limiter = c.createDynamicsCompressor();
     limiter.threshold.value = -9; limiter.knee.value = 6; limiter.ratio.value = 20; limiter.attack.value = 0.002; limiter.release.value = 0.16;
@@ -59,8 +64,12 @@ export class AudioEngine {
     const a = await assets;
     this.sfx = a.sfx; this.stems = a.stems;
   }
-  async resume(): Promise<void> { if (this.ctx.state !== 'running') try { await this.ctx.resume(); } catch { /* needs another tap */ } }
-  async suspend(): Promise<void> { if (this.ctx.state === 'running') try { await this.ctx.suspend(); } catch { /* already gone */ } }
+  async resume(): Promise<void> {
+    // resume() can hang forever on iOS after an interruption, so never wait for it longer than this.
+    if (this.ctx.state !== 'running') try { await Promise.race([this.ctx.resume(), new Promise((r) => setTimeout(r, 900))]); } catch { /* needs another tap */ }
+    this.wantRunning = true;
+  }
+  async suspend(): Promise<void> { this.wantRunning = false; if (this.ctx.state === 'running') try { await this.ctx.suspend(); } catch { /* already gone */ } }
 
   setVolumes(music: number, sfx: number): void {
     this.musicBus.gain.setTargetAtTime(CONFIG.music.volume * music, this.ctx.currentTime, 0.03);
@@ -89,6 +98,7 @@ export class AudioEngine {
     if (this.user) {
       const u = this.user;
       play(u.buffer, this.lowCut, 0);
+      const s = this.sources[0]!; [s.loopStart, s.loopEnd] = loopRange(u.buffer.duration, u.bpm, u.offset);
       this.clock.bpm = u.bpm; this.clock.offset = u.offset; this.clock.start = t;
     } else if (this.stems) {
       const s = this.stems, at = fromBar * CONFIG.beat.beatsPerBar * (60 / s.bpm);
@@ -96,6 +106,22 @@ export class AudioEngine {
       this.clock.bpm = s.bpm; this.clock.offset = 0; this.clock.start = t - at;
     }
     this.startBass(); this.playing = true;
+  }
+  private ticker = 0;
+  private lastTick = 0;
+  /** Clicks on every beat of the current clock, scheduled ahead on the audio clock. */
+  metronome(on: boolean): void {
+    clearInterval(this.ticker); this.ticker = 0;
+    if (!on || !this.sfx) return;
+    this.lastTick = this.ctx.currentTime;
+    this.ticker = window.setInterval(() => {
+      const now = this.ctx.currentTime;
+      for (let t = this.clock.nextBeat(Math.max(now + 0.01, this.lastTick + this.clock.beatLength * 0.5)); t < now + 0.25; t = this.clock.nextBeat(t + this.clock.beatLength * 0.5)) {
+        const s = this.ctx.createBufferSource(), g = this.ctx.createGain();
+        s.buffer = this.sfx!.tick; g.gain.value = 1.1; s.playbackRate.value = Math.round(this.clock.beatAt(t)) % 4 === 0 ? 1.4 : 1;
+        s.connect(g).connect(this.sfxBus); s.start(t); this.lastTick = t;
+      }
+    }, 60);
   }
   stopMusic(): void {
     for (const s of this.sources) { try { s.stop(); } catch { /* never started */ } s.disconnect(); }
