@@ -29,7 +29,7 @@ export class Sound {
   }
   tone(hz: number, sec: number, vol: number, type: OscillatorType = 'sine', to = hz, wait = 0): void { const c = this.c; if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + wait; o.type = type; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + sec); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0005, t + sec); o.connect(g).connect(this.out); o.start(t); o.stop(t + sec + 0.02); }
   private hiss(sec: number, vol: number, hz: number, type: BiquadFilterType = 'lowpass', wait = 0): void { const c = this.c; if (!c) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + wait; s.buffer = this.noise; f.type = type; f.frequency.setValueAtTime(hz, t); f.frequency.exponentialRampToValueAtTime(Math.max(60, hz * 0.3), t + sec); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0005, t + sec); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random()); s.stop(t + sec); }
-  play(n: 'snap' | 'crash' | 'chain' | 'splash' | 'scrape' | 'miss' | 'tight' | 'bite' | 'ping' | 'ready' | 'win' | 'tap' | 'radio' | 'quack' | 'late'): void {
+  play(n: 'snap' | 'crash' | 'chain' | 'splash' | 'scrape' | 'miss' | 'tight' | 'bite' | 'ping' | 'ready' | 'win' | 'tap' | 'radio' | 'quack' | 'late' | 'honk'): void {
     const T = this.tone.bind(this);
     switch (n) {
       case 'snap': T(900, 0.25, 0.3, 'square', 90); T(2400, 0.6, 0.12, 'triangle', 1500); this.hiss(0.2, 0.5, 5000); break;
@@ -46,6 +46,7 @@ export class Sound {
       case 'tap': T(420, 0.06, 0.1, 'triangle', 300); break;
       case 'radio': this.hiss(0.09, 0.12, 2600, 'bandpass'); T(1450, 0.05, 0.03, 'square', 1450, 0.1); break;
       case 'quack': for (let i = 0; i < 4; i++) T(520, 0.13, 0.12, 'sawtooth', 330, i * 0.19 + Math.random() * 0.06); break;
+      case 'honk': T(370, 0.28, 0.16, 'sawtooth', 350); T(466, 0.28, 0.12, 'sawtooth', 440); break;
       case 'late': T(392, 0.25, 0.12, 'square'); T(311, 0.45, 0.12, 'square', 311, 0.25); break;
     }
   }

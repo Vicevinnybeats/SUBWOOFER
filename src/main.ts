@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import './style.css';
 import { Sound } from './audio';
 import { CONFIG } from './config';
+import { App } from './app';
 import { Game, type Options } from './game';
 import { Input } from './input';
 import { autopilot } from './logic/autopilot';
@@ -25,20 +26,20 @@ async function main(): Promise<void> {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1, 5, 420); size();
   const port = new Airport(scene, renderer, Qy.shadow), sound = new Sound(); sound.on = opt.sound;
   const ui = new Ui(opt, () => { sound.mute(opt.sound); try { localStorage.setItem(KEY, JSON.stringify(opt)); } catch { /* storage unavailable */ } });
-  const input = new Input(canvas), game = new Game(scene, cam, port, ui, input, sound, opt);
+  const input = new Input(canvas), game = new Game(scene, cam, port, ui, input, sound, opt), app = new App({ scene, cam, port, ui, input, snd: sound, opt, game, bits: game.bits, plane: game.plane, done: () => {} });
   input.onFirst = () => sound.start(); document.addEventListener('pointerdown', () => sound.start(), { passive: true });
   document.addEventListener('visibilitychange', () => { input.release(); sound.pause(document.hidden); }); addEventListener('resize', size);
 
   const dbg = document.querySelector<HTMLElement>('#debug')!; dbg.hidden = !params.has('debug');
   let last = performance.now(), avg = 16, hold = 3, shown = 0;
   const frame = (now: number): void => {
-    const ms = Math.max(0, now - last); last = now; game.update(ms / 1000); renderer.render(scene, cam);
+    const ms = Math.max(0, now - last); last = now; app.update(ms / 1000); renderer.render(scene, cam);
     if (ms < 250) avg += (ms - avg) * 0.05;
     // Too slow: give up sharpness before anything else.
     hold -= ms / 1000; if (hold < 0 && !document.hidden) { const b = scale; if (avg > 25) scale = Math.max(0.6, scale - 0.12); else if (avg < 17.5 && scale < 1) scale = Math.min(1, scale + 0.06); if (b !== scale) size(); hold = scale > b ? 5 : 1.5; }
     if (!dbg.hidden && now - shown > 300) { shown = now; dbg.textContent = `${(1000 / avg).toFixed(0)} fps  ${avg.toFixed(1)} ms\n${quality}  x${scale.toFixed(2)}\ndraws ${renderer.info.render.calls}  tris ${(renderer.info.render.triangles / 1000).toFixed(0)}k`; }
   };
   frame(performance.now()); renderer.setAnimationLoop(frame); document.querySelector('#boot')!.classList.add('gone');
-  if (params.has('test')) (window as unknown as { __game: unknown }).__game = { game, input, renderer, autopilot: () => autopilot(game.rig, game.level), stop: () => renderer.setAnimationLoop(null), draw: () => renderer.render(scene, cam) };
+  if (params.has('test')) (window as unknown as { __game: unknown }).__game = { app, game, input, renderer, autopilot: () => autopilot(game.rig, game.level), stop: () => renderer.setAnimationLoop(null), draw: () => renderer.render(scene, cam) };
 }
 main().catch((e: unknown) => { console.error(e); document.querySelector('#boot b')!.textContent = 'This device cannot show the airport.'; });

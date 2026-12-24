@@ -1,10 +1,23 @@
 # DON'T DROP THE PLANE!
 
-A 3D browser game for phones. Push a very big plane backwards with a very small tug, and try to keep the wings.
+A 3D browser game for phones. Ten small jobs around one very big plane. All of them can go wrong.
 
-**Status: phase 1, the fun test.** One stand, one small jet, pushback only.
+Pick a job from the menu, or play a full turnaround: marshal, bags, fuel, toilet truck and pushback on one bill.
 
-## Play
+| Job | What you do |
+| --- | --- |
+| Pushback | Steer the tug, keep the wings |
+| Marshal | Slide to line up the nose, hold STOP |
+| Jet bridge | Steer the wobbly bridge to the door, gently |
+| Bags | Hold to drive up, then tap to stack suitcases |
+| Fuel | Hold to pump, let go just before the line |
+| Catering | Hold and release to keep the lift level |
+| Toilet truck | Tap to connect, then hold the pressure in the green |
+| Engine start | Hold for power, let go when someone walks past |
+| Bird patrol | Tap near ducks to honk them away |
+| Lost suitcase | Drive fast, corner gently |
+
+## Pushback controls
 
 | | Phone or mouse | Keyboard |
 | --- | --- | --- |

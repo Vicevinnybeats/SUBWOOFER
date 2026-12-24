@@ -33,14 +33,14 @@ export const cm = (m: number): string => (m < 1 ? `${Math.max(1, Math.round(m * 
 export const euro = (n: number): string => `${n < 0 ? '−' : ''}€${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
 
 export class Clock {
-  left: number = CONFIG.clock.departure;
+  constructor(public left: number = CONFIG.clock.departure) {}
   tick(dt: number): boolean { const before = this.left; this.left -= dt; return before > 0 && this.left <= 0; }
   get late(): number { return Math.max(0, -this.left); }
   get text(): string { const s = Math.ceil(Math.abs(this.left) - (this.left < 0 ? 1 : 0)); return `${this.left < 0 ? '+' : ''}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
 }
 /** Pay for a finished pushback. */
-export function settle(l: Ledger, c: Clock): void {
-  l.add('Pushback', P.base);
-  if (c.left > 0) l.add('Ahead of the clock', Math.round(c.left) * P.early);
+export function settle(l: Ledger, c: Clock, what = 'Pushback', base: number = P.base, early: number = P.early): void {
+  l.add(what, base);
+  if (c.left > 0) l.add('Ahead of the clock', Math.round(c.left) * early);
   else l.add(`${Math.ceil(c.late)} s late`, -Math.ceil(c.late) * CONFIG.clock.latePerSecond);
 }

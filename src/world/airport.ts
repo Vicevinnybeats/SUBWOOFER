@@ -53,6 +53,7 @@ export class Airport {
   readonly sun = new THREE.DirectionalLight(0xffd2a6, 3.9);
   readonly ducks: THREE.Mesh[] = [];
   readonly goalMat = new THREE.MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0.55, depthFunc: THREE.LessDepth });
+  readonly bridge: THREE.Mesh;
   private readonly sides: THREE.Group[] = [];
   private readonly arrows: THREE.Mesh[][] = [];
   private readonly blinkers: THREE.Mesh[] = [];
@@ -100,14 +101,14 @@ export class Airport {
     const t = new Kit().box([180, 6.2, 12], 0.8, 0xf2efe8, [0, 3.1, 6]).box([181, 0.7, 13.4], 0.32, 0x34405a, [0, 6.4, 6]);
     for (let i = -20; i <= 20; i++) t.box([3.7, 2.9, 0.4], 0.2, 0x2f5f86, [i * 4.2, 3.6, -0.05]);
     for (let i = -7; i <= 7; i++) t.box([3, 1.0, 2.6], 0.3, 0xcfd4da, [i * 12 + 3, 7.2, 7]).cyl(0.7, 0.7, 0.2, 0x868e96, [i * 12 + 3, 7.75, 7]);
-    t.box([2.6, 2.7, 14], 0.4, 0xdfe3e8, [-8.2, 4.5, -6.6], [0, 0.12, 0]).box([3.6, 3.2, 3], 0.5, 0x34405a, [-9.1, 4.5, -13.8], [0, 0.12, 0]).cyl(0.35, 0.35, 3.2, 0x868e96, [-9, 1.6, -12.5]).wheel(0.5, 0.4, [-9.6, 0.5, -12.5]).wheel(0.5, 0.4, [-8.4, 0.5, -12.5]);
     this.root.add(t.mesh(toy));
+    this.bridge = new Kit().box([2.6, 2.7, 14], 0.4, 0xdfe3e8, [-8.2, 4.5, -6.6], [0, 0.12, 0]).box([3.6, 3.2, 3], 0.5, 0x34405a, [-9.1, 4.5, -13.8], [0, 0.12, 0]).cyl(0.35, 0.35, 3.2, 0x868e96, [-9, 1.6, -12.5]).wheel(0.5, 0.4, [-9.6, 0.5, -12.5]).wheel(0.5, 0.4, [-8.4, 0.5, -12.5]).mesh(toy); this.root.add(this.bridge);
     // Loose apron clutter that nobody can hit: cones along the wall.
     const cones = new Kit(); for (const x of [-13, -11.4, 11.4, 13, 15.2]) cones.cyl(0.08, 0.36, 0.95, 0xff6a13, [x, 0.52, -3.2]).box([0.9, 0.1, 0.9], 0.04, 0xff6a13, [x, 0.06, -3.2]).cyl(0.2, 0.26, 0.2, 0xffffff, [x, 0.6, -3.2]); this.root.add(cones.mesh(toy));
     for (let x = -120; x <= 120; x += 12) for (const y of [55.4, 81]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), glow(0x3aa0ff)); b.position.set(x, 0.18, -y); this.root.add(b); this.blinkers.push(b); }
   }
 
-  setSide(side: 1 | -1): void { this.sides[0]!.visible = side > 0; this.sides[1]!.visible = side < 0; }
+  setSide(side: 1 | -1 | 0): void { this.sides[0]!.visible = side > 0; this.sides[1]!.visible = side < 0; }
   follow(at: THREE.Vector3): void { const q = 0.5, x = Math.round(at.x / q) * q, z = Math.round(at.z / q) * q; this.sun.target.position.set(x, 0, z); this.sun.position.set(x - 62, 66, z - 78); this.sun.target.updateMatrixWorld(); }
   update(t: number, progress: number, ready: boolean): void {
     for (const row of this.arrows) row.forEach((m, i) => { const mat = m.material as THREE.MeshBasicMaterial, ahead = i / row.length > progress - 0.03; mat.opacity = ahead ? 0.12 + 0.88 * Math.pow(Math.max(0, Math.sin(t * 4.2 - i * 0.62)), 3) : 0; });

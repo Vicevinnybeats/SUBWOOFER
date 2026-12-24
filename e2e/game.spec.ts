@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 interface Hook { game: { mode: string; flight: number; rig: { x: number; y: number; bar: number; speed: number }; ledger: { total: number; lines: Array<{ text: string }> }; act(): void; update(dt: number): void }; input: { steer: number; push: number | null; update(dt: number): void }; autopilot(): { steer: number; push: number | null }; stop(): void; draw(): void }
 declare global { interface Window { __game: Hook } }
 
-async function open(page: Page, query = '?test&q=low'): Promise<string[]> {
+async function open(page: Page, query = '?test&q=low&job=push'): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(`/${query}`); await page.waitForFunction(() => window.__game); return errors;
@@ -34,8 +34,8 @@ test('finishes a pushback and starts the next flight', async ({ page }) => {
   const errors = await open(page); await drive(page, 'line', 'ready');
   const go = page.locator('#action'); await expect(go).toHaveText('LET GO'); const b = (await go.boundingBox())!; expect(Math.min(b.width, b.height)).toBeGreaterThan(56);
   await go.dispatchEvent('pointerdown'); expect(await drive(page, 'idle', 'report')).toBe('report');
-  await expect(page.locator('#report')).toContainText('Pushback approved'); expect(await page.evaluate(() => window.__game.game.ledger.total)).toBeGreaterThan(1000);
-  for (const id of ['#retry', '#snd', '#mot']) expect((await page.locator(id).boundingBox())!.height).toBeGreaterThanOrEqual(56);
+  await expect(page.locator('#report')).toContainText('Job done'); expect(await page.evaluate(() => window.__game.game.ledger.total)).toBeGreaterThan(1000);
+  for (const id of ['#retry', '#jobs', '#snd', '#mot']) expect((await page.locator(id).boundingBox())!.height).toBeGreaterThanOrEqual(56);
   await page.locator('#retry').click(); expect(await page.evaluate(() => [window.__game.game.mode, window.__game.game.flight])).toEqual(['push', 1]); expect(errors).toEqual([]);
 });
 

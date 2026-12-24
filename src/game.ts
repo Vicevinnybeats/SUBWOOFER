@@ -8,22 +8,23 @@ import { TUG, makeLevel, planeShapes, shapesOf, type Kind, type Level, type Part
 import { Clock, Ledger, NearMiss, cm, euro, missPay, settle } from './logic/score';
 import { CLEAN, COST, NOTES, RADIO, headline } from './logic/stories';
 import { chockBites, chockRing, drift, fairSlope, hitch, newRig, nose, tow, type Rig } from './logic/tow';
-import type { Ui } from './ui';
+import type { Paper, Ui } from './ui';
 import { Bits, to3, type Airport } from './world/airport';
 import { LIVERIES, chockModel, crewModel, planeModel, thingModel, tugModel } from './world/models';
 
 export interface Options { sound: boolean; motion: boolean }
 type Mode = 'push' | 'runaway' | 'held' | 'crash' | 'leaving' | 'report';
-interface Body { t: Thing; g: THREE.Group; vx: number; vy: number; va: number; h: number; vh: number; hit: boolean; fall: { x: number; y: number; ang: number; rate: number; down: boolean } | null; squash: number; near: NearMiss; r: number }
+export interface Body { t: Thing; g: THREE.Group; vx: number; vy: number; va: number; h: number; vh: number; hit: boolean; fall: { x: number; y: number; ang: number; rate: number; down: boolean } | null; squash: number; near: NearMiss; r: number }
 const damp = (k: number, dt: number): number => 1 - Math.exp(-k * dt), pick = <T,>(a: readonly T[], n: number): T => a[n % a.length]!;
 const FOODS = [0xf08c00, 0xffe066, 0x2b8a3e, 0xe03131, 0xffffff], BAGS = [0xe0245e, 0x2b8a3e, 0x7048e8, 0xf08c00, 0x1c7ed6, 0x495057], DUST = [0xcfd0d6, 0xe3e0dc, 0xb7bac4], WATER = [0xffffff, 0xbfe6f2, 0x7fcbe0];
 
 export class Game {
   rig!: Rig; level!: Level; mode: Mode = 'push'; flight = 0; tries = 0;
   ledger = new Ledger(); clock = new Clock(); minGap = Infinity;
-  private readonly plane = planeModel(LIVERIES[0]!); private readonly tug = tugModel(); private readonly bits = new Bits(); private readonly chock = chockModel(); private readonly marshal = crewModel(0xc6f135); private readonly runner = crewModel(0xff7a1a); private readonly walker = crewModel(0xc6f135);
+  readonly plane = planeModel(LIVERIES[0]!); readonly tug = tugModel(); readonly bits = new Bits(); private readonly chock = chockModel(); private readonly marshal = crewModel(0xc6f135); private readonly runner = crewModel(0xff7a1a); private readonly walker = crewModel(0xc6f135);
   private readonly dots: THREE.Mesh[] = [];
-  private bodies: Body[] = []; private built = false;
+  onEnd: (p: Paper, l: Ledger) => void = () => {};
+  bodies: Body[] = []; private built = false;
   private t = 0; private modeT = 0; private slow = 1; private slope = 0; private ringT = 0; private cool = 0; private jets = 0; private wheelTurn = 0; private started = false; private steered = 0;
   private tugAt = v(0, 0); private tugA = 0; private tugV = v(0, 0); private scrapeT = 0; private readyT = 0; private title = ''; private focus: V | null = null; private bent: { g: THREE.Group; a: number; v: number; to: number } | null = null; private sink = 0; private chockV: { x: number; y: number; h: number; vx: number; vy: number; vh: number } | null = null; private crewHop = 0; private barWarned = false; private brokenAt: { p: V; a: number } | null = null;
   private yaw = Math.PI / 2; private readonly look = new THREE.Vector3(); private zoom = 1; private shake = 0; private lift = 0; private readonly q = new THREE.Vector3();
@@ -32,23 +33,24 @@ export class Game {
     const dg = new THREE.CircleGeometry(0.42, 18).rotateX(-Math.PI / 2);
     for (let i = 0; i < 13; i++) { const m = new THREE.Mesh(dg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 - i * 0.055, depthWrite: false })); m.renderOrder = 2; this.dots.push(m); scene.add(m); }
     scene.add(this.plane.root, this.tug.root, this.tug.bar, this.bits.mesh, this.chock, this.marshal, this.runner, this.walker);
-    ui.onAction = () => this.act(); input.onAction = () => this.act(); ui.onRetry = () => { this.snd.play('tap'); this.reset(); };
     this.reset(true);
   }
 
   // ---- setup ----
   reset(first = false): void {
     this.level = makeLevel(this.flight); const l = this.level;
+    for (const o of [this.tug.root, this.tug.bar, this.marshal, this.runner, this.walker]) o.visible = true;
+    this.input.look = 'rail'; this.port.bridge.visible = true;
     this.rig = newRig(l.start.x, l.start.y, l.start.a); this.ledger = new Ledger(); this.clock = new Clock(); this.minGap = Infinity;
     if (!this.built) { this.bodies = l.things.map((t) => { const g = t.kind === 'terminal' || t.kind === 'pond' ? new THREE.Group() : thingModel(t.kind, t.look); this.scene.add(g); return { t, g, vx: 0, vy: 0, va: 0, h: 0, vh: 0, hit: false, fall: null, squash: 1, near: new NearMiss(), r: 0 }; }); this.built = true; }
-    this.bodies.forEach((b, i) => { Object.assign(b, { t: l.things[i]!, vx: 0, vy: 0, va: 0, h: 0, vh: 0, hit: false, fall: null, squash: 1, near: new NearMiss() }); b.r = Math.max(...b.t.shapes.flat().map((p) => Math.hypot(p.x - b.t.x, p.y - b.t.y))); this.put(b); });
+    this.bodies.forEach((b, i) => { Object.assign(b, { t: l.things[i]!, vx: 0, vy: 0, va: 0, h: 0, vh: 0, hit: false, fall: null, squash: 1, near: new NearMiss() }); b.g.visible = true; b.r = Math.max(...b.t.shapes.flat().map((p) => Math.hypot(p.x - b.t.x, p.y - b.t.y))); this.put(b); });
     this.port.setSide(l.side); this.bits.clear();
     this.mode = 'push'; this.modeT = 0; this.slow = 1; this.jets = 0; this.focus = null; this.sink = 0; this.scrapeT = 0; this.readyT = 0; this.chockV = null; this.chock.visible = false; this.crewHop = 0; this.barWarned = false; this.brokenAt = null; this.bent = null; this.shake = 0; this.cool = 0;
     for (const g of [this.plane.tips.L, this.plane.tips.R]) g.rotation.x = g === this.plane.tips.L ? 0.045 : -0.045;
     this.plane.tail.L.rotation.x = 0.09; this.plane.tail.R.rotation.x = -0.09; this.plane.tilt.rotation.set(0, 0, 0); this.plane.tilt.position.set(0, 0, 0);
     this.tugAt = hitch(this.rig); this.tugA = this.rig.heading + Math.PI; this.tugV = v(0, 0);
     this.input.enabled = true; this.ui.playing(true); this.ui.action(null); this.ui.noRing(); this.ui.gap(null); this.ui.say('Push the plane back'); this.ui.radio(pick(RADIO.start, this.tries));
-    if (!first) this.snd.play('radio'); this.ui.showHint(this.steered < 0.6);
+    if (!first) this.snd.play('radio'); this.ui.showHint(this.steered < 0.6); this.ui.gauge(null);
     this.yaw = this.rig.heading + Math.PI; this.camera(0, true); this.pose(0);
   }
   private put(b: Body): void {
@@ -57,8 +59,13 @@ export class Game {
   }
 
   // ---- the button ----
-  private act(): void {
-    if (this.mode === 'report') { if (this.modeT > 0.4) this.ui.onRetry(); return; }
+  /** Clears the stand for another job: plane and surroundings stay, the pushback crew goes home. */
+  park(): void {
+    this.reset(true); this.mode = 'report'; this.input.enabled = true; this.ui.showHint(false); this.port.setSide(0);
+    for (const o of [this.tug.root, this.tug.bar, this.marshal, this.runner, this.walker, ...this.dots]) o.visible = false;
+    for (const b of this.bodies) b.g.visible = true;
+  }
+  act(): void {
     if (this.mode === 'runaway' && this.cool <= 0) {
       const bites = chockBites(this.ringT), w = this.wheelAt(); this.cool = CONFIG.runaway.chockCooldown; this.chock.visible = true; this.buzz(bites ? 60 : 25);
       if (bites) { this.mode = 'held'; this.modeT = 0; this.chockV = null; this.snd.play('bite'); this.ui.pop('GOTCHA!', '', 'good'); this.ui.action(null); this.ui.noRing(); this.bits.burst(w, 0.4, 14, DUST, 2, 0.7, { puff: true, life: 1 }); this.ledger.add('One heroic chock', -CONFIG.pay.chock); }
@@ -193,9 +200,9 @@ export class Game {
     const c = this.contact(); if (c) { this.rig.bar = 0; this.tugAt = hitch(this.rig); }
   }
   private finish(win: boolean): void {
-    this.mode = 'report'; this.modeT = 0; this.input.enabled = false; this.ui.playing(false); const l = this.ledger, n = this.tries++;
+    this.mode = 'report'; this.modeT = 0; this.input.enabled = false; const l = this.ledger, n = this.tries++;
     const tight = l.closest < CONFIG.hit.nearMiss ? `${cm(l.closest)} from ${l.closestTo}. ${pick(CLEAN, n)}` : pick(CLEAN, n);
-    this.ui.report({ win, title: win ? (l.damage < -4000 ? 'It left. Most of it.' : l.closest < CONFIG.hit.tight ? 'You got away with it.' : 'Clean pushback.') : this.title, note: win ? tight : pick(NOTES, n), flight: this.flight }, l);
+    this.onEnd({ win, title: win ? (l.damage < -4000 ? 'It left. Most of it.' : l.closest < CONFIG.hit.tight ? 'You got away with it.' : 'Clean pushback.') : this.title, note: win ? tight : pick(NOTES, n), flight: this.flight }, l);
     if (win) this.flight++;
   }
 
