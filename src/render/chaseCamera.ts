@@ -15,6 +15,10 @@ export class ChaseCamera {
   private lookUp = 0;
   private roll = 0;
   reduced = false;
+  /** Slow circle around the truck after a run. */
+  orbit = false;
+  private orbitYaw = 0;
+  private rise = 0;
   private t = 0;
 
   constructor(private readonly cam: THREE.PerspectiveCamera, private readonly world: RAPIER.World) {}
@@ -31,10 +35,12 @@ export class ChaseCamera {
     let want = truck.yaw();
     if (truck.drifting && speed > 6) want = lerpAngle(want, Math.atan2(-truck.velocity.x, -truck.velocity.z), 0.45);
     this.yaw = snap ? want : lerpAngle(this.yaw, want, damp(3.4 + k * 1.6, dt));
-    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
-    const wantDist = lerp(12.6, 14.6, k);
+    if (this.orbit && !this.reduced) this.orbitYaw += dt * 0.16;
+    const sin = Math.sin(this.yaw + this.orbitYaw), cos = Math.cos(this.yaw + this.orbitYaw);
+    this.rise = lerp(this.rise, this.orbit ? 1 : 0, damp(1.1, dt));
+    const wantDist = lerp(12.6, 14.6, k) + this.rise * 9;
     const pivot = A.set(p.x, p.y + 2.1, p.z);
-    const back = B.set(sin, lerp(0.1, 0.075, k), cos).normalize();
+    const back = B.set(sin, lerp(0.1, 0.075, k) + this.rise * 0.5, cos).normalize();
     let d = wantDist;
     const hit = this.world.castRay(new Ray(pivot, back), wantDist + 0.8, true, undefined, GROUPS.cameraRay);
     if (hit) d = Math.max(3.2, hit.timeOfImpact - 0.8);

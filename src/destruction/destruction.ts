@@ -156,6 +156,23 @@ export class Destruction {
     }
   }
 
+  /** Tears a few loose pieces off a building that keeps standing (the landmark between drops). */
+  shed(b: BuildingSpec, count: number, dx: number, dz: number): void {
+    const k = b.blocks[Math.min(1, b.blocks.length - 1)]!;
+    for (let i = 0; i < count; i++) {
+      const s = Math.random() < 0.5 ? -1 : 1, onX = Math.random() < 0.5, w = rand(3, 5), h = rand(3, 5), d = rand(1.4, 2.2);
+      const ox = onX ? s * (k.hx - d / 2) : rand(-k.hx + w / 2, k.hx - w / 2), oz = onX ? rand(-k.hz + w / 2, k.hz - w / 2) : s * (k.hz - d / 2), oy = rand(-k.hy * 0.8, k.hy * 0.9);
+      const c = this.chunks.add(b, k, ox, oy, oz, onX ? d : w, h, onX ? w : d, ++this.groupId, 1);
+      if (!c) return;
+      c.hits.add(b.id);
+      c.p.set(b.x + k.cx + ox + (onX ? s * 1.6 : 0), k.cy + oy, b.z + k.cz + oz + (onX ? 0 : s * 1.6)); c.pp.copy(c.p);
+      B.set((onX ? s * rand(4, 9) : rand(-2, 2)) + dx * 2, rand(0, 3), (onX ? rand(-2, 2) : s * rand(4, 9)) + dz * 2);
+      W.set(rand(-2, 2), rand(-1, 1), rand(-2, 2));
+      if (!this.chunks.release(c, B, W)) this.chunks.remove(c); else this.puff(c.p, 7);
+    }
+    this.shatterGlass(b); this.dropFixtures(b); this.fallingDust(b, 40, 0.75);
+  }
+
   // ---- simulation ----
   step(h: number): void {
     for (const c of this.active) this.stepCollapse(c, h);

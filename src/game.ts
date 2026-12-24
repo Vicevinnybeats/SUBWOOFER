@@ -7,6 +7,7 @@ import type { Input } from './input/input';
 import type { Judgement } from './logic/beat';
 import type { Quality } from './logic/quality';
 import { Amp, Resonator, massResistance, tuningMatch } from './logic/resonance';
+import { RunState, type Outcome } from './logic/run';
 import { Scoring } from './logic/scoring';
 import { Physics } from './physics';
 import { uBass, uTime } from './render/atmosphere';
@@ -41,10 +42,16 @@ export class Game {
   private readonly pending: Pending[] = [];
   audio: AudioEngine | null = null;
   mode: 'title' | 'run' | 'over' = 'title';
+  readonly run = new RunState();
+  /** Called once, shortly after the run is decided. */
+  onOver: (o: Outcome) => void = () => {};
+  private overIn = 0;
+  private lean = new THREE.Vector2();
+  private readonly landmark: BuildingSpec | null;
   paused = false;
   /** Simulation seconds; slows down briefly on perfect drops. */
   time = 0;
-  runTime = 0;
+  get runTime(): number { return this.run.elapsed; }
   private slow = 0;
   private wall = 0;
   target: BuildingSpec | null = null;
@@ -63,6 +70,7 @@ export class Game {
     this.truck = new Truck(this.physics.world, this.layout.spawn.x, this.layout.spawn.z);
     this.model = new TruckModel(d.stage.env, null);
     this.camera = new ChaseCamera(d.stage.camera, this.physics.world);
+    this.landmark = this.layout.buildings.find((b) => b.landmark) ?? null;
     this.scoring = new Scoring(this.layout.totalVolume);
     for (const b of this.layout.buildings) this.resonators.set(b.id, new Resonator(b.hz, massResistance(b.volume)));
     this.destruction = new Destruction(this.physics, this.city, d.quality, this.truck, {
@@ -90,14 +98,52 @@ export class Game {
   }
 
   start(audio: AudioEngine): void {
-    this.audio = audio; this.mode = 'run'; this.runTime = 0; this.blend = 0; this.camera.reset(this.truck);
+    this.audio = audio; this.mode = 'run'; this.blend = 0; this.camera.reset(this.truck);
     audio.startMusic(); audio.startAmbience();
     this.d.input.enabled = true; this.d.input.hz = 60;
     this.d.hud.show(true);
-    this.d.hud.hint('Park beside a building and tune to its frequency', 6);
+    this.lesson = 0; this.teach();
   }
 
   // ---- events ----
+  private finish(): void {
+    if (this.mode !== 'run') return;
+    const o = this.run.outcome!, won = this.run.won;
+    this.mode = 'over'; this.overIn = won ? 3.2 : 1.9; this.slow = this.camera.reduced ? 0 : won ? 1.6 : 0.9;
+    this.d.input.enabled = false; this.camera.orbit = true;
+    this.audio?.play(won ? 'win' : 'lose', 1);
+    const text: Record<Outcome, string> = { win: 'DISTRICT DOWN', landmark: 'OBELISK DOWN', time: 'TIME', crushed: 'CRUSHED', wrecked: 'WRECKED' };
+    this.d.hud.message(text[o], '', won ? 'gold' : 'bad'); this.d.hud.hint('', 0);
+  }
+  private tickRun(dt: number): void {
+    if (this.mode === 'over') {
+      if (this.overIn > 0 && (this.overIn -= dt) <= 0) { this.d.hud.show(false); this.onOver(this.run.outcome!); }
+      return;
+    }
+    if (this.run.outcome) { this.finish(); return; }
+    for (const e of this.run.tick(dt, this.scoring.progress, this.truck.health)) {
+      if (e === 'over') this.finish();
+      if (e === 'hurry') { this.d.hud.message('30 SECONDS', '', 'bad'); this.audio?.play('warn', 0.8); }
+      if (e === 'awake' && this.landmark && this.destruction.standing.has(this.landmark.id)) {
+        this.d.hud.message('THE OBELISK WAKES', `${this.landmark.hz} Hz at the waterfront. Three perfect drops.`, 'gold');
+        this.audio?.play('creak', 1.2, 0.5); this.audio?.play('boom', 0.6); this.camera.shake(0.35);
+      }
+    }
+    this.teach();
+  }
+  /** Four short lessons, each gone as soon as it is done. */
+  private lesson = 0;
+  private teach(): void {
+    if (this.lesson > 4) return;
+    const t = this.target, r = t && this.resonators.get(t.id)!, touch = document.body.classList.contains('touch'), near = !!t && this.distanceTo(t) < 22, tuned = !!t && tuningMatch(this.d.input.hz, t.hz) > 0.95;
+    const say = (n: number, text: string): void => { if (this.lesson !== n) { this.lesson = n; this.d.hud.hint(text, 60); } };
+    if (this.scoring.buildings > 0) { this.lesson = 5; this.d.hud.hint('Now get clear and chain the next one', 4); }
+    else if (r?.ready) say(4, touch ? 'Hit DROP when the ring closes' : 'Press E when the ring closes');
+    else if (near && tuned) say(3, touch ? 'In tune. Hold BASS' : 'In tune. Hold Space');
+    else if (near) say(2, touch ? 'Slide the tuner to the amber mark' : 'Tune to the amber mark: Q / R or mouse wheel');
+    else say(1, touch ? 'Drive up to a building' : 'Drive up to a building: WASD or arrows');
+  }
+
   private near(x: number, z: number): number { return clamp(1 - Math.hypot(x - this.truck.position.x, z - this.truck.position.z) / 130); }
   private sound(name: Parameters<AudioEngine['play']>[0], x: number, z: number, gain: number, rate = 1): void {
     const n = this.near(x, z), yaw = this.truck.yaw(), dx = x - this.truck.position.x, dz = z - this.truck.position.z, l = Math.hypot(dx, dz) || 1;
@@ -112,22 +158,25 @@ export class Game {
     if (!b || !r || !this.destruction.standing.has(id)) return;
     this.addEnergy(b, r, energy);
     this.sound('crash', b.x, b.z, 0.8, 0.7);
-    if (r.ready) this.schedule(id, chain + 1, dx, dz);
+    if (r.ready && !b.landmark) this.schedule(id, chain + 1, dx, dz);
   }
   private schedule(id: number, chain: number, dx: number, dz: number, delay: number = CONFIG.chain.autoCollapseDelay): void {
     if (!this.pending.some((p) => p.id === id)) this.pending.push({ id, t: this.time + delay, chain, dx, dz });
   }
   private onTruckHit(dmg: number, crushed: boolean): void {
+    if (this.mode !== 'run') return;
     this.truck.health = Math.max(0, this.truck.health - (crushed ? 100 : dmg));
-    this.camera.shake(0.5); this.audio?.play('crash', 0.9);
-    this.d.stage.uDamage.value = 1;
+    if (crushed) this.run.crush();
+    if (dmg > 2.5) { this.camera.shake(0.5); this.audio?.play('crash', 0.9); this.d.stage.uDamage.value = clamp(0.35 + dmg / 40); try { if (this.vibrate) navigator.vibrate?.(80); } catch { /* unsupported */ } }
   }
   private onProp(kind: PropKind, worth: number, x: number, z: number): void {
     this.scoring.prop(this.runTime, worth);
     const k = kind === 'car' || kind === 'van' ? 'glass' : kind === 'bridge' || kind === 'frame' ? 'crack' : kind === 'tree' ? 'thud' : 'metal';
     if (Math.random() < 0.6 || worth > 4) this.sound(k, x, z, worth > 4 ? 0.9 : 0.4, 0.8 + Math.random() * 0.5);
   }
+  vibrate = true;
   private onNearMiss(): void {
+    if (this.mode !== 'run') return;
     this.scoring.nearMiss();
     this.d.hud.message('CLOSE', `+${CONFIG.scoring.nearMiss}`);
     this.audio?.play('whoosh', 0.8);
@@ -180,6 +229,19 @@ export class Game {
     return best;
   }
 
+  /** Between drops the landmark sheds pieces and leans further; only the third perfect drop fells it. */
+  private hitLandmark(b: BuildingSpec, perfect: boolean, dx: number, dz: number): boolean {
+    const r = this.resonators.get(b.id)!, l = Math.hypot(dx, dz) || 1;
+    if (!perfect) { r.add(-0.2); this.d.hud.message('GOOD', 'The Obelisk only yields to PERFECT'); return false; }
+    if (this.run.hitLandmark(true)) return true;
+    r.energy = 0.3;
+    this.lean.x += (dx / l) * 1.5; this.lean.y += (dz / l) * 1.5;
+    this.destruction.shed(b, 9, dx / l, dz / l);
+    this.sound('crash', b.x, b.z, 1.2, 0.6); this.sound('glass', b.x, b.z, 1.1); this.sound('creak', b.x, b.z, 1.3, 0.45);
+    this.d.hud.message(`${this.run.hits} OF ${CONFIG.run.landmarkPerfects}`, 'It is cracking. Again.', 'gold');
+    return false;
+  }
+
   private release(b: BuildingSpec, j: Judgement): void {
     const perfect = j === 'perfect', s = perfect ? CONFIG.drop.perfect : CONFIG.drop.good, p = this.truck.position;
     const pts = this.scoring.drop(j);
@@ -188,19 +250,19 @@ export class Game {
     this.d.stage.uPunch.value = perfect ? 1 : 0.55;
     this.camera.punch(1); this.camera.shake(perfect ? 0.75 : 0.5); this.truck.thump(perfect ? 1.6 : 1);
     if (perfect && !this.camera.reduced) this.slow = 0.55;
-    try { navigator.vibrate?.(perfect ? [40, 30, 90] : 60); } catch { /* unsupported */ }
+    try { if (this.vibrate) navigator.vibrate?.(perfect ? [40, 30, 90] : 60); } catch { /* unsupported */ }
     const fx = this.destruction.fx;
     fx.ring(this.time, p.x, p.z, s.radius, 0.95, perfect ? 1.9 : 1.2, 3.2); fx.ring(this.time, p.x, p.z, s.radius * 0.72, 1.25, 0.7, 1.4);
     for (let i = 0; i < 26 * (this.d.quality.dust / 460); i++) { const a = Math.random() * 6.28; this.destruction.dust.emit(this.time, p.x + Math.cos(a) * 3, 0.4, p.z + Math.sin(a) * 3, Math.cos(a) * 26, 1, Math.sin(a) * 26, 1.5, 6, 1.6, 0.4); }
     this.props.shockwave(p.x, p.z, s.radius * 0.7, s.power);
-    this.fell(b, b.x - p.x, b.z - p.z, s.power, 1);
+    if (!b.landmark || this.hitLandmark(b, perfect, b.x - p.x, b.z - p.z)) this.fell(b, b.x - p.x, b.z - p.z, s.power, 1);
     // The shockwave shakes everything else in reach.
     for (const o of this.destruction.standing.values()) {
       const d = this.distanceTo(o);
       if (d > s.radius) continue;
       const r = this.resonators.get(o.id)!;
       this.addEnergy(o, r, s.energy * (1 - d / s.radius));
-      if (r.ready) this.schedule(o.id, 2, o.x - p.x, o.z - p.z, 0.4 + d * 0.02);
+      if (r.ready && !o.landmark) this.schedule(o.id, 2, o.x - p.x, o.z - p.z, 0.4 + d * 0.02);
     }
   }
 
@@ -208,7 +270,7 @@ export class Game {
   fell(b: BuildingSpec, dx: number, dz: number, power: number, chain: number): void {
     if (!this.destruction.standing.has(b.id)) return;
     this.destruction.collapse(b, b.collapse, dx, dz, power, chain, this.audio?.clock.beatLength ?? 0.4);
-    this.scoring.building(this.runTime, b.volume, chain);
+    this.scoring.building(this.runTime, b.volume, chain, b.landmark);
     this.sound('rumble', b.x, b.z, 1.15, clamp(1.25 - b.height / 160, 0.65, 1.15)); this.sound('crack', b.x, b.z, 1);
     this.camera.shake(0.55 * this.near(b.x, b.z) + 0.1);
     if (chain > 1) this.d.hud.message(`CHAIN ${chain}`, '', 'gold');
@@ -228,7 +290,7 @@ export class Game {
       const d = this.distanceTo(b);
       if (d > CONFIG.bass.maxRange) continue;
       const dx = b.x - this.truck.position.x, dz = b.z - this.truck.position.z, l = Math.hypot(dx, dz) || 1;
-      const s = (d + 5) * (1.9 - 1.15 * ((dx * f.x + dz * f.z) / l)) - this.resonators.get(b.id)!.energy * 16 - (b === this.target ? 6 : 0);
+      const s = (d + 5) * (1.9 - 1.15 * ((dx * f.x + dz * f.z) / l)) - this.resonators.get(b.id)!.energy * 16 - (b === this.target ? 6 : 0) + (b.landmark && !this.run.awake ? 40 : 0);
       if (s < bs) { bs = s; best = b; }
     }
     this.target = best;
@@ -252,7 +314,7 @@ export class Game {
 
     this.wall += dt;
     input.update(dt);
-    if (this.mode === 'run') this.runTime += dt;
+    this.tickRun(dt);
     this.slow = Math.max(0, this.slow - dt);
     const simDt = dt * (this.slow > 0 ? 0.35 : 1);
     const heard = this.audio ? this.audio.heard() : 0;
@@ -310,6 +372,7 @@ export class Game {
       pump: this.bassLevel * (0.35 + wave * 0.9) + beatGlow * 0.12, glow: 0.2 + this.glow * 0.6 + this.bassLevel * wave * 0.9,
     });
     this.emitTyreDust(simDt);
+    if (t.health < 40 && Math.random() < simDt * (14 - t.health * 0.2)) this.destruction.dust.emit(this.time, t.position.x + t.forward.x * 3.2, 2, t.position.z + t.forward.z * 3.2, 0, 3.5, 0, 0.7, 3.6, 1.8, 0.55);
     this.destruction.render(alpha);
     const hint = this.target ? clamp((this.target.height - 12) / 50) * clamp(1 - Math.abs(t.speed) / 14) : 0;
     this.camera.update(dt, t, this.destruction.focus(), hint);
@@ -338,10 +401,16 @@ export class Game {
     for (const b of this.destruction.standing.values()) {
       const r = this.resonators.get(b.id)!, a = this.city.state.a[b.id]!, g = this.city.state.b[b.id]!;
       const d = this.distanceTo(b), before = r.peak;
-      const gain = r.update({ power, bassHz: hz, distance: d, dt });
+      const asleep = b.landmark && !this.run.awake;
+      const gain = r.update({ power: asleep ? 0 : power, bassHz: hz, distance: d, dt });
       if (r.peak !== before) this.onStage(b, before, r.peak);
       if (b === this.target) this.targetGain = gain;
       const live = clamp(gain * 5), e = r.energy;
+      if (b.landmark && this.run.awake) {
+        // A beacon you can see from the whole avenue.
+        a.set(this.lean.x, this.lean.y, Math.max(a.z, e, this.run.hits * 0.33), live * 0.5); g.x = 1; g.z = 0.45 + 0.55 * wave;
+        a.x += Math.sin(beat * Math.PI) * e * 0.5; continue;
+      }
       if (e < 0.002 && live === 0 && a.z === 0 && g.x === 0) continue;
       // Rattle first, then a sway whose period follows the beat; a primed tower swings hard.
       const swing = Math.pow(e, 3) * b.height * 0.011 * (r.ready ? 1.5 : 1), jitter = live * (0.02 + e * 0.05) * (wave * 2 - 1) + (e > 0.25 ? (Math.random() - 0.5) * 0.05 * e * (0.3 + live) : 0);
@@ -363,7 +432,7 @@ export class Game {
       const m = this.target ? tuningMatch(this.d.input.hz, this.target.hz) : 0;
       this.destruction.fx.ring(this.time, p.x, p.z, 15 + m * 22, 0.75, 0.5 + m * 1.2, 2.2);
       this.truck.thump(half % 2 ? 0.35 : 0.6); this.camera.punch(half % 2 ? 0.3 : 0.55); this.camera.shake(half % 2 ? 0.05 : 0.1);
-      if (half % 2 === 0) try { navigator.vibrate?.(28); } catch { /* unsupported */ }
+      if (half % 2 === 0) try { if (this.vibrate) navigator.vibrate?.(28); } catch { /* unsupported */ }
       if (Math.random() < 0.7) for (let i = 0; i < 3; i++) { const a = Math.random() * 6.28; this.destruction.dust.emit(this.time, p.x + Math.cos(a) * 2.4, 0.3, p.z + Math.sin(a) * 3, Math.cos(a) * 9, 0.4, Math.sin(a) * 9, 0.8, 3, 1.1, 0.22); }
     }
   }
@@ -383,6 +452,8 @@ export class Game {
     hud.tick(dt);
     hud.score(this.scoring.score); hud.combo(this.scoring.combo, this.scoring.comboLeft(this.runTime)); this.scoring.update(this.runTime);
     hud.speed(this.truck.speed); hud.health(this.truck.health / CONFIG.truck.maxHealth); hud.heat(this.amp.heat, this.amp.overheated);
+    hud.time(this.run.timeLeft);
+    hud.goal(this.scoring.progress, this.run.awake && this.landmark && this.destruction.standing.has(this.landmark.id) ? `Obelisk ${this.run.hits} / ${CONFIG.run.landmarkPerfects}` : `${Math.floor(this.scoring.destroyedShare * 100)}% of ${Math.round(CONFIG.run.targetShare * 100)}% down`);
     const b = this.target;
     hud.tuner(input.hz, b?.hz ?? null, match, wave * this.bassLevel);
     if (!b || !r) { hud.target(null); return; }
@@ -391,9 +462,9 @@ export class Game {
     const w = innerWidth, h = innerHeight, behind = this.v.z > 1;
     let x = this.v.x, y = -this.v.y;
     if (behind) { x = x < 0 ? 1 : -1; y = 0; }
-    const d = this.distanceTo(b), touch = input.usingTouch, mr = touch ? 0.44 : 0.8;
+    const d = this.distanceTo(b), touch = document.body.classList.contains('touch'), mr = touch ? 0.44 : 0.8;
     const err = input.hz - b.hz;
-    const label = r.ready ? 'DROP on the beat' : d > 30 ? `Closer: ${Math.round(d)} m` : match < 0.98 ? (err < 0 ? 'Tune up' : 'Tune down') : input.bass ? `${Math.round(r.energy * 100)}%` : 'Hold BASS';
+    const label = b.landmark && !this.run.awake ? 'Asleep. Bring down more of the city' : r.ready ? 'DROP on the beat' : d > 30 ? `Closer: ${Math.round(d)} m` : match < 0.98 ? (err < 0 ? 'Tune up' : 'Tune down') : input.bass ? `${Math.round(r.energy * 100)}%` : 'Hold BASS';
     hud.target({ x: clamp((x * 0.5 + 0.5) * w, 74, w * (0.5 + mr / 2)), y: clamp((y * 0.5 + 0.5) * h, h * 0.3, h * 0.62), hz: b.hz, energy: r.energy, match, ready: r.ready, label, beat: phase });
   }
 }
